@@ -64,3 +64,10 @@ def invert_entrega(envios: list[dict], rng: random.Random, count: int) -> list[d
     for i in rng.sample(delivered, min(count, len(delivered))):
         envios[i]["fecha_entrega"] = envios[i]["fecha_despacho"] - timedelta(hours=rng.uniform(1, 72))
     return envios
+
+
+def duplicate_events(events: list[dict], rng: random.Random, count: int) -> list[dict]:
+    """Re-delivered clickstream events: exact copies placed right after the original."""
+    for i in sorted(pick_indices(rng, len(events), count), reverse=True):
+        events.insert(i + 1, dict(events[i]))
+    return events
