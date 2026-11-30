@@ -25,6 +25,12 @@ Dates use the dd/mm/yyyy format in this document.
 | D-17 | 30/11/2026 | Rejected zone format and rule precedence |
 | D-18 | 30/11/2026 | Children of a rejected order are rejected too |
 | D-19 | 30/11/2026 | Quality code runs in its own image and in Airflow |
+| D-20 | 30/11/2026 | Two fact tables: product activity and dispatches |
+| D-21 | 30/11/2026 | No buyer personal data in the warehouse (privacy by design) |
+| D-22 | 30/11/2026 | Unknown member (surrogate key -1) instead of dropping or failing |
+| D-23 | 30/11/2026 | Dimensions upserted (type 1), facts fully reloaded in one transaction |
+| D-24 | 30/11/2026 | Seller of an activity row comes from the product; `pedidos` is not additive across products |
+| D-25 | 30/11/2026 | Warehouse code in its own image, run by Airflow too; validation report in the lake |
 
 ## D-01 Environment template named `env.example`
 - **Decision:** the credentials template is `env.example` instead of the usual `.env.example`.
@@ -136,3 +142,39 @@ Dates use the dd/mm/yyyy format in this document.
 - **Why a separate image:** the Airflow image does not include pytest and is slow to start; tests and manual runs should not need the scheduler. Library versions match what Airflow 2.10.5 ships, so behaviour is the same in both places (checked with `docker compose exec airflow python -m quality.run --help`).
 - **Tests:** unit tests use an in-memory S3 stand-in; integration tests run against MinIO and wait for raw objects of every source. No new host port is published.
 - **Report granularity:** the report of a day is overwritten by the next run of that day; a partial run (`--entity`) only lists the entities it processed.
+
+## D-20 Two fact tables: product activity and dispatches
+- **Decision:** `fact_actividad_producto` (grain: day x product x seller x channel) and `fact_despachos` (grain: one dispatched order). They share the dimensions `dim_tiempo`, `dim_vendedor` and `dim_canal`; the first adds `dim_producto`, the second `dim_mensajeria`.
+- **Why two:** the funnel and the "viewed but not sold" question live at product grain, but dispatch is an event of the **order**. Storing dispatch hours at product grain would repeat the same hours for every product of a multi-product order and inflate sums and counts (10,979 order lines belong to 7,995 orders here). A fact table must have one grain, so the order-level event gets its own table.
+- **Impact:** every dashboard question is one query over one fact table; nothing needs a join between facts. Cross-analysis (for example conversion by seller next to dispatch time) joins both facts through the shared dimensions, never fact to fact.
+- **Alternative rejected:** one wide fact at product grain with `horas_despacho_total` and `despachos`. It would have worked only if the dispatch measures were allocated across products, which invents data.
+- **Reference:** `docs/dw-model.md`.
+
+## D-21 No buyer personal data in the warehouse (privacy by design)
+- **Decision:** `compradores` is not loaded at all and no table of the schema `dw` has `correo`, `direccion` or a buyer key. `dim_vendedor` keeps only `nombre` (a business name) and `provincia`; the seller's `correo` is left out. A test fails if any of those column names appears in the schema.
+- **Why:** the three business questions are about products, sellers and channels, not about individual buyers, so personal data adds risk (Ley 8968, data minimisation) and no value. What is never copied cannot leak from the warehouse.
+- **Consequence:** there is no "buyers per day" or "repeat buyers" measure. If one is needed later it must use a pseudonymous key (keyed hash of `comprador_id`), which belongs to the security task, not to a raw buyer key.
+- **Limitation:** curated still holds `correo` and `direccion` in clear text; masking there is part of the security task.
+
+## D-22 Unknown member (surrogate key -1) instead of dropping or failing
+- **Decision:** `dim_producto`, `dim_vendedor`, `dim_canal` and `dim_mensajeria` each have a row with surrogate key `-1` ("Desconocido"). A fact whose natural key is not in the dimension points to it. `dim_tiempo` has no unknown member: it is generated from the dates of the same data, so a missing date is a bug and raises `LookupError`.
+- **Why:** dropping the row would lose measures silently (the totals would stop matching curated); failing would block the whole load because of one event, for example a click on a product that was removed. With the unknown member the totals still match and the problem is visible: the validation lists `rows_unknown_producto` and `rows_unknown_mensajeria` as information.
+- **Today:** with the default data both counters are 0. A clickstream event type outside `view / add_to_cart / checkout / purchase` is an error, not an unknown member, because it would change the meaning of the measures.
+
+## D-23 Dimensions upserted (type 1), facts fully reloaded in one transaction
+- **Dimensions:** `INSERT ... ON CONFLICT (natural key) DO UPDATE ... WHERE <attributes changed>` (slowly changing dimension type 1: the attribute is overwritten, no history). Existing rows keep their surrogate key on every rerun, and unchanged rows are not rewritten. Rows are never deleted, so a product that disappears from curated stays and old facts still resolve.
+- **Facts:** `DELETE` + `COPY` of the complete content inside **one transaction**, built in memory first. A rerun gives the same rows (compared by row hash in the tests), a failure leaves the previous content, and readers see the old data until the commit.
+- **Why full reload and not incremental:** the curated zone is itself rebuilt on every run (D-15), clickstream events can arrive late, and a late event changes the counts of an old day. Recomputing everything is the simplest way to be correct and idempotent. Cost: a few seconds for 47,000 + 7,400 fact rows.
+- **Limitation for the report:** cost grows with the size of curated. A production load would reload only the partitions (days) that changed, with the same delete-and-insert per day. No history of changing attributes (SCD type 2) is kept; the questions asked do not need it.
+
+## D-24 Seller of an activity row comes from the product; `pedidos` is not additive across products
+- **Seller:** the seller of a row of `fact_actividad_producto` is the seller of the product (`productos.vendedor_id`), because a click has no order and therefore no seller. Checked on the default data: all 10,979 order lines agree with the seller of their order. `fact_despachos` uses the seller of the order (`pedidos.vendedor_id`).
+- **Measure `pedidos`:** number of distinct orders that contain the product that day on that channel. It adds up correctly over time, channel and seller, but **not over products**: an order with two products counts once per product. Use `fact_despachos.despachos` for "number of orders". Units, amount and the funnel counts are fully additive.
+- **Averages and rates** are always ratios of sums (`sum(horas_despacho) / sum(despachos)`, `sum(compras_click) / sum(visitas)`), never an average of averages. `entregas` exists so that the delivery time has its own additive denominator.
+- **Dates:** funnel counts use the event date, sales the order date, dispatch the dispatch date. All are UTC dates, like the lake.
+
+## D-25 Warehouse code in its own image, run by Airflow too; validation report in the lake
+- **Decision:** `dw/` is a Python package (pandas, pyarrow, boto3, psycopg2) with its own image (`ecommerce-dw`, same library versions as the Airflow image). Services `dw` (runs `python -m dw.run all`) and `dw-tests` are in the compose profile `dw`, so `up` does not start them. `./dw` is mounted into them and into Airflow (`/opt/airflow/dw`); `./quality` is mounted read-only because the curated zone is read with `quality.lake`.
+- **Connection:** `DW_DSN` (set in the `dw` services); inside Airflow the existing `AIRFLOW_CONN_DW` is used, so `docker compose exec airflow python -m dw.run validate` works without more configuration. Database `dw`, schema `dw`, owner user `dw`.
+- **Validation:** `validate` recomputes the expected totals from curated with plain pandas (not with the loader's own functions) and compares them with the tables: row counts per dimension, `monto`, `unidades`, order lines per product, events per type, number of dispatches, delivered shipments and dispatch hours. A difference makes the command exit with status 1. The report is written to `reports/dw/fecha=<run date>/validation.json` and overwritten by the next run of the same day.
+- No new host port is published.

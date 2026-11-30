@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3) and the quality stage to curated/rejected (T4) are in place; DW, DAG, cube and dashboards follow.
+Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3) the quality stage to curated/rejected (T4) and the star-schema data warehouse (T5) are in place; DAG, cube and dashboards follow.
 
 ## Quick start
 
@@ -154,6 +154,25 @@ docker compose run --rm quality-tests pytest -c quality/pytest.ini -q quality/te
 
 Outputs (browse them in the MinIO console, bucket `datalake`): `curated/pedidos/fecha=2026-09-01/part-0000.parquet`, `rejected/pedidos/fecha=<run date>/part-0000.parquet`, `reports/quality/fecha=<run date>/quality_report.json`. No new host port.
 
+## Data warehouse (curated -> star schema)
+
+The `dw` package builds a star schema in PostgreSQL (database `dw`, schema `dw`) from the curated zone: dimensions `dim_tiempo`, `dim_producto`, `dim_vendedor`, `dim_canal`, `dim_mensajeria` (surrogate keys, unknown member `-1`) and two facts with additive measures: `fact_actividad_producto` (grain day x product x seller x channel: funnel counts, units, amount) and `fact_despachos` (grain one dispatched order: dispatch and delivery hours). No buyer personal data is loaded. Model, grain, measures, queries and how to change the grain: [`docs/dw-model.md`](docs/dw-model.md); decisions D-20 to D-25 in `docs/decisions.md`.
+
+Dimensions are upserted (surrogate keys never change) and facts are fully reloaded in one transaction, so running it twice gives the same rows. `validate` compares the warehouse with curated (totals of `monto`, `unidades`, events per type, dispatches, dimension row counts) and exits with status 1 on any difference.
+
+```bash
+docker compose run --rm quality                                  # the curated zone must exist
+docker compose run --rm --build dw                               # DDL + dimensions + facts + validation
+docker compose run --rm dw python -m dw.run validate             # only validate (also writes reports/dw/fecha=<date>/validation.json)
+docker compose run --rm dw python -m dw.run facts                # one step: ddl | dims | facts | validate | all
+docker compose exec airflow python -m dw.run all                 # same code inside Airflow
+docker compose run --rm dw-tests                                 # unit + integration tests
+docker compose run --rm dw-tests pytest -c dw/pytest.ini -q dw/tests -m "not integration"   # unit tests only (seconds)
+docker compose exec postgres psql -U dw -d dw -c "select * from dw.fact_despachos limit 5"
+```
+
+No new host port: the warehouse lives in the existing PostgreSQL (`localhost:5432`, user `dw`, password `dw_dev` by default).
+
 ## Layout
 
 ```
@@ -166,7 +185,7 @@ nifi/flows/            exported flow definition (ingest-to-raw.json)
 nifi/tools/            nifi-init (deployment), build_flow.py (flow builder/exporter) and their tests
 airflow/               Airflow image, DAGs in airflow/dags
 quality/               quality stage (rules, Parquet writer, report) and its tests; mounted into Airflow
-dw/                    mounted into Airflow (filled in a later task)
+dw/                    star schema DDL, loaders, validation and tests; mounted into Airflow
 data/csv/              generated CSV sources
 docs/                  design decisions log (and later the report)
 ```
