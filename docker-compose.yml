@@ -214,6 +214,42 @@ services:
       - ./nifi/flows:/flows:ro
       - ./data/csv:/data/csv:ro
 
+  # Quality stage: raw -> curated (Parquet) / rejected, plus the quality report.
+  # Opt-in profile (never started by `up`; Airflow calls the same code in T6):
+  #   docker compose run --rm --build quality                    # run the stage
+  #   docker compose run --rm quality python -m quality.run --entity pedidos
+  #   docker compose run --rm quality-tests                      # unit + integration tests
+  # ./quality is mounted, so editing a rule needs no rebuild.
+  quality:
+    build: ./quality
+    image: ecommerce-quality:latest
+    container_name: quality
+    profiles: ["quality"]
+    restart: "no"
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    environment: &quality-env
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+    volumes:
+      - ./quality:/app/quality
+
+  quality-tests:
+    build: ./quality
+    image: ecommerce-quality:latest
+    container_name: quality-tests
+    profiles: ["quality"]
+    restart: "no"
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    command: ["pytest", "-c", "quality/pytest.ini", "-q", "quality/tests"]
+    environment: *quality-env
+    volumes:
+      - ./quality:/app/quality
+
   airflow:
     build: ./airflow
     image: ecommerce-airflow:2.10.5
