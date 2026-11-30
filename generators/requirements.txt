@@ -1,0 +1,5 @@
+Faker==30.8.2
+psycopg2-binary==2.9.10
+pymongo==4.10.1
+confluent-kafka==2.6.0
+pytest==8.3.3
