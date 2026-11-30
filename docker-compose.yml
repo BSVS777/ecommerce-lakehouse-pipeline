@@ -163,6 +163,57 @@ services:
       retries: 30
       start_period: 60s
 
+  # One-shot: deploys the exported NiFi flow (nifi/flows/ingest-to-raw.json) and starts it.
+  # Idempotent: if the process group already exists it only makes sure it is running.
+  # Waits for the sources to be loaded, otherwise the once-a-day Mongo extraction
+  # could run against empty collections.
+  nifi-init:
+    build: ./nifi/tools
+    image: ecommerce-nifi-tools:latest
+    container_name: nifi-init
+    restart: "no"
+    depends_on:
+      nifi:
+        condition: service_healthy
+      generators:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment: &nifi-tools-env
+      NIFI_URL: http://nifi:8080
+      FLOW_FILE: /flows/ingest-to-raw.json
+      MARKETPLACE_DB_USER: ${MARKETPLACE_DB_USER:-marketplace}
+      MARKETPLACE_DB_PASSWORD: ${MARKETPLACE_DB_PASSWORD:-marketplace_dev}
+      MONGO_USER: ${MONGO_USER:-mongo}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-mongo_dev}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+    volumes:
+      - ./nifi/flows:/flows
+
+  # Tests of the ingestion layer (opt-in profile, never started by `up`):
+  #   docker compose run --rm --build lake-tests
+  lake-tests:
+    build: ./nifi/tools
+    image: ecommerce-nifi-tools:latest
+    container_name: lake-tests
+    profiles: ["test"]
+    restart: "no"
+    depends_on:
+      nifi-init:
+        condition: service_completed_successfully
+    command: ["pytest", "-q"]
+    environment:
+      <<: *nifi-tools-env
+      MINIO_ENDPOINT: http://minio:9000
+      MARKETPLACE_DB_HOST: postgres
+      MONGO_HOST: mongo
+    volumes:
+      - ./nifi/flows:/flows:ro
+      - ./data/csv:/data/csv:ro
+
   airflow:
     build: ./airflow
     image: ecommerce-airflow:2.10.5
