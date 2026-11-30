@@ -4,10 +4,11 @@
     python -m dw.run dims       # upsert the dimensions from curated
     python -m dw.run facts      # rebuild the fact tables from curated (one transaction)
     python -m dw.run validate   # compare the warehouse with curated; exit status 1 on mismatch
-    python -m dw.run all        # ddl + dims + facts + validate (the default)
+    python -m dw.run cube       # create / refresh the OLAP cube objects (ROLLUP, CUBE, materialized view)
+    python -m dw.run all        # ddl + dims + facts + validate (the default; the cube is separate)
 
 Rerunning any command gives the same rows (docs/decisions.md D-23). Airflow calls
-`load_dimensions`, `load_facts` and `validate` directly.
+`load_dimensions`, `load_facts`, `validate` and `refresh_cube` directly.
 """
 from __future__ import annotations
 
@@ -15,10 +16,11 @@ import argparse
 import sys
 
 from . import db, source
+from .cube import refresh_cube
 from .load import load_dimensions, load_facts
 from .validate import format_report, validate
 
-__all__ = ["load_dimensions", "load_facts", "validate", "run_all", "main"]
+__all__ = ["load_dimensions", "load_facts", "validate", "refresh_cube", "run_all", "main"]
 
 
 def run_all(conn=None, s3=None, write_report: bool = True) -> dict:
@@ -38,7 +40,7 @@ def print_summary(title: str, result: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dw.run", description="Curated zone -> star schema in PostgreSQL.")
-    parser.add_argument("command", nargs="?", default="all", choices=["ddl", "dims", "facts", "validate", "all"])
+    parser.add_argument("command", nargs="?", default="all", choices=["ddl", "dims", "facts", "validate", "cube", "all"])
     parser.add_argument("--no-report", action="store_true", help="do not write the validation report to MinIO")
     args = parser.parse_args(argv)
     try:
@@ -55,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "facts":
             print_summary("hechos", load_facts())
+            return 0
+        if args.command == "cube":
+            print_summary("cubo OLAP (filas por objeto)", refresh_cube())
             return 0
         result = validate(write_report=not args.no_report) if args.command == "validate" \
             else run_all(write_report=not args.no_report)
