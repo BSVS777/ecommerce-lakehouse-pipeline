@@ -87,7 +87,7 @@ Open http://localhost:8080/nifi: the root canvas holds the process group `ingest
 | `postgres` | one `QueryDatabaseTableRecord` per table (7), Maximum-value Column `updated_at` -> `UpdateAttribute` (path) -> `PutS3Object` | every 30 s | **yes**: NiFi keeps the largest `updated_at` as state; a run with no changes writes nothing |
 | `mongo` | `GetMongo` (`catalogo`, `resenas`) -> `ConvertRecord` (JSON array to JSON Lines) -> `PutS3Object` | once at start, then every 24 h | no: full daily snapshot (limitation, D-11) |
 | `csv` | `ListFile` + `FetchFile` on `/data/csv` -> `ConvertRecord` (CSV to JSON Lines) -> `PutS3Object` | listing every 60 s | each file version is ingested once (listing state) |
-| `kafka` | `ConsumeKafkaRecord_2_6` (`clickstream`, group `nifi-raw`, earliest) -> `MergeRecord` -> `PutS3Object` | consume every 10 s; batch closes at 500 events or 60 s | offsets (consumer group) |
+| `kafka` | `ConsumeKafkaRecord_2_6` (`clickstream`, group `nifi-raw`, earliest) -> `MergeRecord` -> `PutS3Object` | consumes continuously; batch closes at 500 events or 60 s | offsets (consumer group) |
 
 Raw zone path convention (ingestion date, ISO, see D-07 and D-08), JSON Lines everywhere (D-09):
 

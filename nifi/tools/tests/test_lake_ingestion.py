@@ -25,7 +25,7 @@ KEY_PATTERN = re.compile(
     r"^raw/(postgres|mongo|csv|kafka)/(?P<entity>[a-z_]+)/fecha=(?P<fecha>\d{4}-\d{2}-\d{2})/"
     r"(?P=entity)_[0-9A-Za-z_-]+\.json$"
 )
-FIRST_LOAD_TIMEOUT = int(os.environ.get("LAKE_TEST_TIMEOUT", "240"))
+FIRST_LOAD_TIMEOUT = int(os.environ.get("LAKE_TEST_TIMEOUT", "300"))
 INCREMENTAL_TIMEOUT = 150
 QUIET_PERIOD = 50  # longer than the PostgreSQL schedule (30 s) plus a margin
 

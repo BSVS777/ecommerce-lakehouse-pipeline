@@ -304,7 +304,7 @@ class Builder:
             },
             50,
             50,
-            period="10 sec",
+            period="0 sec",  # continuous: NiFi polls Kafka and waits inside the consumer
             terminate=["parse.failure"],
         )
         merge = self.processor(

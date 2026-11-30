@@ -101,4 +101,4 @@ Dates use the dd/mm/yyyy format in this document.
 - **JDBC:** the PostgreSQL driver is the jar baked into the NiFi image (`/opt/nifi/drivers/postgresql.jar`).
 - **CSV:** `ListFile` with timestamp tracking ingests each file version once; a regenerated file (new modification time) is ingested again as a new object. `./data/csv` is mounted read-only.
 - **Empty runs:** the lake tests check that an unchanged PostgreSQL table writes no new object.
-- **Run schedules** (PostgreSQL 30 s, CSV listing 60 s, Kafka consume 10 s, Mongo 24 h) are demo values and plain processor settings in the exported JSON.
+- **Run schedules** (PostgreSQL 30 s, CSV listing 60 s, Kafka consumer continuous, Mongo 24 h) are demo values and plain processor settings in the exported JSON.
