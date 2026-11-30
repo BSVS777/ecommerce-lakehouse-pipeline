@@ -8,7 +8,9 @@ Status: environment (T1) and seeded data generators (T2) are in place; NiFi flow
 
 ## Quick start
 
-Requirements: Docker with Compose v2+ and about 6 GB of RAM available to Docker.
+Requirements: Docker with Compose v2+ and about 6 GB of RAM available to Docker. On Windows, start Docker Desktop first and check that `docker info` succeeds.
+
+Design decisions and deviations from the usual setup (ports, images, date format) are logged in [`docs/decisions.md`](docs/decisions.md).
 
 ```bash
 docker compose up -d --build     # builds images and starts everything from scratch
@@ -93,4 +95,5 @@ nifi/                  NiFi image with the PostgreSQL JDBC driver
 airflow/               Airflow image, DAGs in airflow/dags
 quality/  dw/          mounted into Airflow (filled in later tasks)
 data/csv/              generated CSV sources
+docs/                  design decisions log (and later the report)
 ```
