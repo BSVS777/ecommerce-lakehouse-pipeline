@@ -146,6 +146,8 @@ services:
     environment:
       # Plain HTTP on 8080 (no TLS / single-user login): fine for a local demo.
       NIFI_WEB_HTTP_PORT: 8080
+      # Listen on all interfaces so the in-container healthcheck can use localhost.
+      NIFI_WEB_HTTP_HOST: 0.0.0.0
       NIFI_JVM_HEAP_INIT: 384m
       NIFI_JVM_HEAP_MAX: 768m
     ports:
@@ -161,6 +163,72 @@ services:
       retries: 30
       start_period: 60s
 
+  airflow:
+    build: ./airflow
+    image: ecommerce-airflow:2.10.5
+    container_name: airflow
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    command: ["bash", "/opt/airflow/start.sh"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER:-airflow}:${AIRFLOW_DB_PASSWORD:-airflow_dev}@postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-ZGV2LW9ubHktZmVybmV0LWtleS1mb3ItYWlyZmxvdyE=}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-dev-only-airflow-secret-key}
+      # Keep RAM low on a laptop.
+      AIRFLOW__WEBSERVER__WORKERS: 1
+      AIRFLOW__SCHEDULER__PARSING_PROCESSES: 1
+      AIRFLOW__CORE__PARALLELISM: 4
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      # Connection and lake settings used by the pipeline tasks.
+      AIRFLOW_CONN_DW: postgresql://${DW_DB_USER:-dw}:${DW_DB_PASSWORD:-dw_dev}@postgres:5432/dw
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./quality:/opt/airflow/quality
+      - ./dw:/opt/airflow/dw
+      - airflow_logs:/opt/airflow/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/health > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+
+  metabase:
+    image: metabase/metabase:v0.50.26
+    container_name: metabase
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: ${METABASE_DB_USER:-metabase}
+      MB_DB_PASS: ${METABASE_DB_PASSWORD:-metabase_dev}
+      JAVA_OPTS: -Xmx768m
+    ports:
+      - "${METABASE_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:3000/api/health > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+
 volumes:
   postgres_data:
   mongo_data:
@@ -168,3 +236,4 @@ volumes:
   minio_data:
   nifi_conf:
   nifi_state:
+  airflow_logs:
