@@ -110,7 +110,11 @@ def _csv_value(value) -> str:
 
 
 def write_csv(path, rows: list[dict], columns: list[str]) -> int:
-    """Write a CSV atomically (temp file + rename); None becomes an empty field."""
+    """Write a CSV atomically (temp file + rename); None becomes an empty field.
+
+    A file whose content would not change is left untouched, so its modification
+    time stays stable and file listers (NiFi ListFile) do not re-ingest it.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
@@ -119,5 +123,8 @@ def write_csv(path, rows: list[dict], columns: list[str]) -> int:
         writer.writerow(columns)
         for row in rows:
             writer.writerow([_csv_value(row[c]) for c in columns])
-    os.replace(temp, path)
+    if path.exists() and path.read_bytes() == temp.read_bytes():
+        temp.unlink()
+    else:
+        os.replace(temp, path)
     return len(rows)
