@@ -25,12 +25,29 @@ The first start pulls several GB of images and takes a few minutes (NiFi is the 
 |---|---|---|
 | NiFi | http://localhost:8080/nifi (plain HTTP, no login) | - |
 | Airflow | http://localhost:8081 | `admin` / `admin` |
-| Metabase | http://localhost:3000 (change with `METABASE_PORT`) | created on first visit |
+| Metabase | http://localhost:3030 (container port 3000; change with `METABASE_PORT`) | created on first visit |
 | MinIO console | http://localhost:9001 | `minioadmin` / `minioadmin_dev` |
 | MinIO S3 API | http://localhost:9000, bucket `datalake` | same as above |
 | PostgreSQL | `localhost:5432`, databases `marketplace`, `dw`, `airflow`, `metabase` | per database, see `env.example` |
 | MongoDB | `localhost:27017`, database `marketplace` | `mongo` / `mongo_dev` (auth db `admin`) |
 | Kafka | `localhost:9094` from the host, `kafka:9092` inside Docker; topic `clickstream` | no auth |
+
+### Host port map
+
+Every published port is listed here on purpose. Ports that differ from the tool's usual default are marked.
+
+| Host port | Container | Service | Note |
+|---|---|---|---|
+| 5432 | 5432 | PostgreSQL | default |
+| 27017 | 27017 | MongoDB | default |
+| 9094 | 9094 | Kafka (external listener) | **non-default**: 9092 stays internal to the Docker network |
+| 9000 | 9000 | MinIO S3 API | default |
+| 9001 | 9001 | MinIO console | default |
+| 8080 | 8080 | NiFi UI (HTTP) | default |
+| 8081 | 8080 | Airflow UI | **non-default**: 8080 is taken by NiFi |
+| 3030 | 3000 | Metabase | **non-default**: 3000 is often taken by local dev servers (`METABASE_PORT`) |
+
+If a host port is busy on your machine, override it in `.env` where a variable exists, and record the change in `docs/decisions.md`.
 
 All credentials are development values defined in `env.example` (copy it to `.env` to change them). The MinIO image is a pinned, frozen Bitnami build (2025.4.22, the last release with the full web console) because upstream `minio/minio` images are no longer published on Docker Hub.
 

@@ -221,7 +221,7 @@ services:
       MB_DB_PASS: ${METABASE_DB_PASSWORD:-metabase_dev}
       JAVA_OPTS: -Xmx768m
     ports:
-      - "${METABASE_PORT:-3000}:3000"
+      - "${METABASE_PORT:-3030}:3000"
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:3000/api/health > /dev/null"]
       interval: 15s
