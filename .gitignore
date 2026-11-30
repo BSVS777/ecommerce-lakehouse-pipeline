@@ -1,0 +1,25 @@
+# Course material (not part of the repository)
+ISW-623_Proyecto_Casos_por_Grupo.xlsx - Casos y Grupos.pdf
+ISW-623_Proyecto_Enunciado (1).docx
+
+# Secrets and local configuration
+.env
+
+# Generated data (keep the CSV directory itself)
+data/*
+!data/csv/
+data/csv/*
+!data/csv/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
