@@ -220,11 +220,36 @@ Aggregate `fact_despachos` in a view or materialized view (`GROUP BY tiempo_sk, 
 
 After any change run `docker compose run --rm dw-tests` and `docker compose run --rm dw python -m dw.run all`; validation must still pass.
 
+## OLAP cube
+
+`dw/sql/cube.sql` builds the cube objects on top of the facts. They are the objects Metabase reads; the reasons and limits are in `docs/decisions.md` D-27 and D-28. Build or refresh them with `python -m dw.run cube` (the last task of the DAG does the same).
+
+| object | type | operator | levels | answers |
+|---|---|---|---|---|
+| `v_cubo_ventas_rollup` | view | `ROLLUP (anio, anio_mes, fecha), ROLLUP (categoria)` | day, month, year, total, each with and without category | sales (`monto`, `unidades`, `pedidos_producto`) over time and by category |
+| `v_cubo_embudo_cube` | view | `CUBE (canal, categoria)` | channel x category, channel, category, total | funnel counts and conversion rates |
+| `mv_despachos_mes` | **materialized view** | `GROUP BY` month, carrier, seller | one row per month, carrier and seller | dispatch and delivery hours per carrier and seller |
+| `v_despachos_rollup` | view | `ROLLUP (anio_mes, mensajeria)` over `mv_despachos_mes` | month x carrier, month, total | average dispatch and delivery time |
+
+Subtotal rows carry a label built with `GROUPING()` (`nivel_tiempo`, `nivel_categoria`, `nivel`), so filter on the label, not on `IS NULL`:
+
+```sql
+SELECT categoria, monto, unidades FROM dw.v_cubo_ventas_rollup
+WHERE nivel_tiempo = 'total' AND nivel_categoria = 'categoria' ORDER BY monto DESC;      -- sales per category
+SELECT canal, tasa_visita_compra FROM dw.v_cubo_embudo_cube WHERE nivel = 'canal';        -- conversion per channel
+SELECT mensajeria, despachos, horas_despacho_promedio FROM dw.v_despachos_rollup
+WHERE nivel = 'mes_mensajeria' AND anio_mes = '2026-10';                                  -- carriers in a month
+```
+
+Additivity: `pedidos` of the fact is **not** additive across products (D-24), so the cube calls the additive count `pedidos_producto` (order-product pairs) and has no column named `pedidos`. Rates and averages are ratios of sums at every level; the average columns of the materialized view are for reading one row, and any aggregation over several rows must divide summed hours by summed `despachos`.
+
 ## Tests
 
 ```bash
 docker compose run --rm dw-tests pytest -c dw/pytest.ini -q dw/tests -m "not integration"   # unit tests, seconds
 docker compose run --rm dw-tests                                                             # unit + integration (stack up, curated present)
 ```
+
+Cube tests (`dw/tests/test_cube.py`) check that the SQL file uses `ROLLUP`, `CUBE`, `GROUPING` and an idempotent materialized view, that the grand total of every level equals the fact totals, that subtotals equal their parts, that the materialized view matches `fact_despachos`, is stale until refreshed and refreshes idempotently, and that `python -m dw.run cube` works.
 
 Unit tests cover the calendar, the dimensions, both fact aggregations (grain uniqueness, additive sums, unknown members, hours) without a database. Integration tests apply the DDL twice, load, validate, check the primary and foreign keys and the absence of personal data columns, run the whole load twice and compare table hashes (idempotency, stable surrogate keys), and check that deleting a fact row makes the validation fail until the facts are reloaded.

@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3) the quality stage to curated/rejected (T4) and the star-schema data warehouse (T5) are in place; DAG, cube and dashboards follow.
+Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) and the Airflow pipeline with the OLAP cube (T6) are in place; dashboards follow.
 
 ## Quick start
 
@@ -173,6 +173,28 @@ docker compose exec postgres psql -U dw -d dw -c "select * from dw.fact_despacho
 
 No new host port: the warehouse lives in the existing PostgreSQL (`localhost:5432`, user `dw`, password `dw_dev` by default).
 
+## Pipeline (Airflow) and OLAP cube
+
+The DAG `marketplace_pipeline` chains the whole back end: `run_quality` -> `load_dimensions` -> `load_facts` -> `validate_warehouse` -> `refresh_cube`. Each task calls the same Python function you can run by hand, so the DAG adds scheduling, retries and a run history, not new logic. `validate_warehouse` fails the run when the warehouse does not match curated, and then the cube is not refreshed. Schedule `@daily`, no catch-up, one run at a time. Design in `docs/decisions.md` D-26.
+
+The DAG is created unpaused: shortly after `docker compose up -d --build` (once NiFi has written raw data) the scheduler runs it once by itself. To run it again:
+
+- **UI:** open http://localhost:8081 (`admin` / `admin`), find `marketplace_pipeline` and press the play button (*Trigger DAG*); the *Graph* tab shows each task turning green.
+- **CLI:** `docker compose exec airflow airflow dags trigger marketplace_pipeline`, then `docker compose exec airflow airflow dags list-runs -d marketplace_pipeline`. A synchronous run in the terminal: `docker compose exec airflow airflow dags test marketplace_pipeline` (without a date).
+
+The cube is a set of views and one materialized view over the facts (`dw/sql/cube.sql`, D-27, D-28, `docs/dw-model.md`): `v_cubo_ventas_rollup` (`ROLLUP` year > month > day x category), `v_cubo_embudo_cube` (`CUBE` channel x category: funnel and conversion rates), `mv_despachos_mes` (materialized: dispatch hours per month, carrier and seller) and `v_despachos_rollup` (`ROLLUP` month > carrier). Subtotal rows are labelled with `nivel_*` columns built with `GROUPING()`.
+
+```bash
+docker compose exec airflow python -m dw.run cube                  # create / refresh the cube objects by hand (prints rows per object)
+docker compose exec postgres psql -U dw -d dw -c "select nivel_tiempo, nivel_categoria, monto, unidades from dw.v_cubo_ventas_rollup where nivel_tiempo = 'total'"
+docker compose exec postgres psql -U dw -d dw -c "select * from dw.v_cubo_embudo_cube where nivel = 'canal'"
+docker compose exec postgres psql -U dw -d dw -c "select * from dw.v_despachos_rollup where nivel = 'total'"
+docker compose exec airflow python -m pytest -q /opt/airflow/dags/tests     # DAG integrity tests (parse only, nothing runs)
+docker compose run --rm dw-tests                                            # includes the cube tests
+```
+
+On Windows with Git Bash, prefix the `pytest` line with `MSYS_NO_PATHCONV=1` (otherwise the path is rewritten). The Airflow image installs `pytest` for these tests. If you add or rename a DAG file, `docker compose exec airflow airflow dags reserialize` makes the scheduler see it at once (otherwise it takes up to 5 minutes).
+
 ## Layout
 
 ```
@@ -183,9 +205,9 @@ generators/            seeded generators, loaders and Kafka producer (+ tests)
 nifi/                  NiFi image with the PostgreSQL JDBC driver
 nifi/flows/            exported flow definition (ingest-to-raw.json)
 nifi/tools/            nifi-init (deployment), build_flow.py (flow builder/exporter) and their tests
-airflow/               Airflow image, DAGs in airflow/dags
+airflow/               Airflow image, DAG marketplace_pipeline in airflow/dags (+ dags/tests)
 quality/               quality stage (rules, Parquet writer, report) and its tests; mounted into Airflow
-dw/                    star schema DDL, loaders, validation and tests; mounted into Airflow
+dw/                    star schema DDL, loaders, validation, OLAP cube SQL (sql/cube.sql) and tests; mounted into Airflow
 data/csv/              generated CSV sources
 docs/                  design decisions log (and later the report)
 ```

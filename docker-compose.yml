@@ -215,7 +215,7 @@ services:
       - ./data/csv:/data/csv:ro
 
   # Quality stage: raw -> curated (Parquet) / rejected, plus the quality report.
-  # Opt-in profile (never started by `up`; Airflow calls the same code in T6):
+  # Opt-in profile (never started by `up`; the DAG marketplace_pipeline calls the same code):
   #   docker compose run --rm --build quality                    # run the stage
   #   docker compose run --rm quality python -m quality.run --entity pedidos
   #   docker compose run --rm quality-tests                      # unit + integration tests
@@ -251,7 +251,7 @@ services:
       - ./quality:/app/quality
 
   # Data warehouse stage: curated (Parquet) -> PostgreSQL star schema `dw`.
-  # Opt-in profile (never started by `up`; Airflow calls the same code in T6):
+  # Opt-in profile (never started by `up`; the DAG marketplace_pipeline calls the same code):
   #   docker compose run --rm --build dw                          # DDL + dimensions + facts + validation
   #   docker compose run --rm dw python -m dw.run validate        # only validate against curated
   #   docker compose run --rm dw-tests                            # unit + integration tests
