@@ -20,6 +20,11 @@ Dates use the dd/mm/yyyy format in this document.
 | D-12 | 30/11/2026 | Kafka micro-batches (500 events or 60 s) |
 | D-13 | 30/11/2026 | Flows deployed automatically by `nifi-init`, secrets kept out of the export |
 | D-14 | 30/11/2026 | NiFi processor choices and workarounds |
+| D-15 | 30/11/2026 | Quality stage rebuilds each entity from all raw objects |
+| D-16 | 30/11/2026 | Curated partitioning by business date |
+| D-17 | 30/11/2026 | Rejected zone format and rule precedence |
+| D-18 | 30/11/2026 | Children of a rejected order are rejected too |
+| D-19 | 30/11/2026 | Quality code runs in its own image and in Airflow |
 
 ## D-01 Environment template named `env.example`
 - **Decision:** the credentials template is `env.example` instead of the usual `.env.example`.
@@ -102,3 +107,32 @@ Dates use the dd/mm/yyyy format in this document.
 - **CSV:** `ListFile` with timestamp tracking ingests each file version once; a regenerated file (new modification time) is ingested again as a new object. `./data/csv` is mounted read-only.
 - **Empty runs:** the lake tests check that an unchanged PostgreSQL table writes no new object.
 - **Run schedules** (PostgreSQL 30 s, CSV listing 60 s, Kafka consumer continuous, Mongo 24 h) are demo values and plain processor settings in the exported JSON.
+
+## D-15 Quality stage rebuilds each entity from all raw objects
+- **Decision:** `python -m quality.run` reads **every** raw object of an entity, consolidates versions, applies the rules and replaces `curated/<entity>/` and `rejected/<entity>/`. There is no state about which raw objects were already processed.
+- **Why:** raw holds several versions of the same row (incremental PostgreSQL, daily MongoDB snapshots) and redelivered Kafka events (D-08, D-11, D-12). Rebuilding from the full history makes the result a pure function of raw: running twice gives byte-identical Parquet objects (checked by comparing ETags), and a re-ingested or late row needs no special case.
+- **How replacement works:** new objects are written first and only then the objects left from earlier runs are deleted, so readers never see an empty prefix.
+- **Limitation for the report:** cost grows with the size of raw (about 8 s for 116,000 events and 40 raw objects here). A production version would process only new raw partitions and merge them into curated.
+- **Versions:** relational entities keep the latest `updated_at` per key (R08); `catalogo` the latest `actualizado_en`; entities without a version column (`resenas`, CSV files) keep the row from the latest raw object.
+
+## D-16 Curated partitioning by business date
+- **Decision:** `curated/<entity>/fecha=YYYY-MM-DD/part-0000.parquet` with the **business** date: `fecha_pedido` for orders, `ts` for clickstream, `fecha_despacho` for shipments, `fecha` for reviews; `detalle_pedido` and `pagos` take the date of their order. One file per day and entity.
+- **Reference data is not partitioned:** `categorias`, `vendedores`, `compradores`, `productos`, `catalogo` and `mensajerias` are small and have no event date, so each is one file (`curated/<entity>/part-0000.parquet`).
+- **Why a different date than raw:** raw partitions are ingestion dates (D-08); queries and the DW load care about when the event happened.
+- **Types:** timestamps are naive UTC, amounts are doubles, nullable integers are `Int64`; the MongoDB `atributos` document is stored as JSON text because its keys vary by category.
+
+## D-17 Rejected zone format and rule precedence
+- **Decision:** `rejected/<entity>/fecha=<run date>/part-0000.parquet` holds the rejected rows with their columns as they were when the rule fired, plus `rule_id`, `motivo` (Spanish text) and `raw_object` (raw file of origin). The prefix is replaced on every run, so it shows the rejects of the latest run; the history of counts is in `reports/quality/fecha=<run date>/quality_report.json`.
+- **Rule precedence:** rules run in id order and a row is rejected once, by the first reject rule that fires (a review with score 0 and an unknown product is an R03 reject, not also R07). Corrections made earlier are visible in the rejected row.
+- **Why Parquet:** same format and tooling as curated; a `motivo` per row is what the course asks for.
+
+## D-18 Children of a rejected order are rejected too
+- **Decision:** `detalle_pedido`, `pagos` and `envios` whose `pedido_id` is not among the accepted orders are rejected with R09 (motivo "El pedido asociado fue rechazado o no existe").
+- **Why not keep them:** an orphan row would fail the foreign key of the data warehouse load or silently fall out of every join. Rejecting it here keeps curated referentially consistent and makes the loss visible in the report.
+- **Consequence:** with the default seed, the 5 orders with `monto <= 0` also remove 7 order lines, 5 payments and 5 shipments. Reviews of unknown products are handled the same way (R07).
+
+## D-19 Quality code runs in its own image and in Airflow
+- **Decision:** `quality/` is a Python package (pandas, pyarrow, boto3) with its own small image (`ecommerce-quality`, Python 3.12, same library versions as the Airflow image). Services `quality` (runs the stage) and `quality-tests` (pytest) are in the `quality` compose profile, so `up` does not start them. `./quality` is mounted into both and into Airflow (`/opt/airflow/quality`), so the DAG can call `quality.run.run()` and a rule can be edited without rebuilding.
+- **Why a separate image:** the Airflow image does not include pytest and is slow to start; tests and manual runs should not need the scheduler. Library versions match what Airflow 2.10.5 ships, so behaviour is the same in both places (checked with `docker compose exec airflow python -m quality.run --help`).
+- **Tests:** unit tests use an in-memory S3 stand-in; integration tests run against MinIO and wait for raw objects of every source. No new host port is published.
+- **Report granularity:** the report of a day is overwritten by the next run of that day; a partial run (`--entity`) only lists the entities it processed.

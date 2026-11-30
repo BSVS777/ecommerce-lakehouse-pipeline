@@ -141,6 +141,19 @@ docker compose run --rm --build lake-tests                                    # 
 docker compose run --rm --build lake-tests pytest -q -m "not integration"     # unit + flow definition only (seconds)
 ```
 
+## Quality (raw -> curated / rejected)
+
+The `quality` package applies documented rules (reject, correct, flag) to the raw zone and writes Parquet to `curated/` (partitioned by business date), the rejected rows with their reason to `rejected/`, and a report to `reports/quality/`. Rules, expected counts and how to add one: [`docs/quality-rules.md`](docs/quality-rules.md); decisions D-15 to D-19 in `docs/decisions.md`. Each entity is rebuilt from all its raw objects, so running the stage twice gives the same result.
+
+```bash
+docker compose run --rm --build quality                                   # raw -> curated / rejected + report (needs NiFi raw data)
+docker compose run --rm quality python -m quality.run --entity pedidos    # one entity
+docker compose run --rm quality-tests                                     # unit + integration tests (about 20 s)
+docker compose run --rm quality-tests pytest -c quality/pytest.ini -q quality/tests -m "not integration"
+```
+
+Outputs (browse them in the MinIO console, bucket `datalake`): `curated/pedidos/fecha=2026-09-01/part-0000.parquet`, `rejected/pedidos/fecha=<run date>/part-0000.parquet`, `reports/quality/fecha=<run date>/quality_report.json`. No new host port.
+
 ## Layout
 
 ```
@@ -152,7 +165,8 @@ nifi/                  NiFi image with the PostgreSQL JDBC driver
 nifi/flows/            exported flow definition (ingest-to-raw.json)
 nifi/tools/            nifi-init (deployment), build_flow.py (flow builder/exporter) and their tests
 airflow/               Airflow image, DAGs in airflow/dags
-quality/  dw/          mounted into Airflow (filled in later tasks)
+quality/               quality stage (rules, Parquet writer, report) and its tests; mounted into Airflow
+dw/                    mounted into Airflow (filled in a later task)
 data/csv/              generated CSV sources
 docs/                  design decisions log (and later the report)
 ```
