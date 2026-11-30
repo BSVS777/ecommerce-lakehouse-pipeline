@@ -180,6 +180,6 @@ def test_postgres_second_run_is_incremental(s3, pg):
 
 
 def test_postgres_run_without_changes_writes_nothing(s3):
-    settled = set(list_keys(s3, "postgres", "pedidos"))
+    settled = set(wait_for(lambda: list_keys(s3, "postgres", "pedidos"), FIRST_LOAD_TIMEOUT, what="pedidos objects"))
     time.sleep(QUIET_PERIOD)
     assert set(list_keys(s3, "postgres", "pedidos")) == settled

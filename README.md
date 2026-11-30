@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1) and seeded data generators (T2) are in place; NiFi flows, quality, DW, DAG and dashboards follow.
+Status: environment (T1), seeded data generators (T2) and NiFi ingestion to the raw zone (T3) are in place; quality, DW, DAG and dashboards follow.
 
 ## Quick start
 
@@ -76,12 +76,69 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 Re-running `docker compose up -d` is safe: every load is idempotent and the clickstream backfill is skipped when the topic already has data. `docker compose down -v` removes all volumes for a clean start.
 
+## Ingestion (NiFi -> raw)
+
+`nifi-init` (a one-shot container) uploads `nifi/flows/ingest-to-raw.json` to NiFi the first time the stack starts, sets the parameters from the environment, enables the controller services and starts everything. Nothing has to be clicked. It is idempotent: `docker compose up -d` again finds the existing process group and only makes sure it is running. See D-13 in `docs/decisions.md`.
+
+Open http://localhost:8080/nifi: the root canvas holds the process group `ingest-to-raw` with one child group per source.
+
+| Group | Flow | Schedule | Incremental? |
+|---|---|---|---|
+| `postgres` | one `QueryDatabaseTableRecord` per table (7), Maximum-value Column `updated_at` -> `UpdateAttribute` (path) -> `PutS3Object` | every 30 s | **yes**: NiFi keeps the largest `updated_at` as state; a run with no changes writes nothing |
+| `mongo` | `GetMongo` (`catalogo`, `resenas`) -> `ConvertRecord` (JSON array to JSON Lines) -> `PutS3Object` | once at start, then every 24 h | no: full daily snapshot (limitation, D-11) |
+| `csv` | `ListFile` + `FetchFile` on `/data/csv` -> `ConvertRecord` (CSV to JSON Lines) -> `PutS3Object` | listing every 60 s | each file version is ingested once (listing state) |
+| `kafka` | `ConsumeKafkaRecord_2_6` (`clickstream`, group `nifi-raw`, earliest) -> `MergeRecord` -> `PutS3Object` | consume every 10 s; batch closes at 500 events or 60 s | offsets (consumer group) |
+
+Raw zone path convention (ingestion date, ISO, see D-07 and D-08), JSON Lines everywhere (D-09):
+
+```
+s3://datalake/raw/<source>/<entity>/fecha=YYYY-MM-DD/<entity>_<timestamp>_<uuid8>.json
+s3://datalake/raw/postgres/pedidos/fecha=2026-11-30/pedidos_20261130T071021011_da2e422c.json
+```
+
+`<source>` is `postgres`, `mongo`, `csv` or `kafka`; `<entity>` is the table, collection, file name or topic. Connection settings and credentials are parameters of the context `ingest-to-raw-params` (sensitive ones are never stored in the exported JSON). The flow is built from `#{minio.endpoint}`, `#{postgres.url}`, `#{kafka.bootstrap}` and so on, so changing a value in `.env` and re-creating `nifi-init` on a fresh NiFi is enough.
+
+Verify what landed (counts per source, MinIO console at http://localhost:9001 shows the same):
+
+```bash
+docker compose run --rm minio-init 'mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" > /dev/null && mc ls --recursive local/datalake/raw | head -40'
+docker compose logs nifi-init                      # deployment log
+docker compose run --rm --build lake-tests         # automated checks, incl. the incremental run
+```
+
+Check incrementality by hand: update a row, wait up to 30 s, and a small new object appears next to the first (full) one.
+
+```bash
+docker compose exec postgres psql -U marketplace -d marketplace -c "update pedidos set updated_at = now() at time zone 'utc' where id = 1"
+```
+
+### Changing and re-exporting the flow
+
+The committed JSON is the source of truth that `nifi-init` deploys. Two ways to change it:
+
+1. **In the UI:** edit the `ingest-to-raw` group at http://localhost:8080/nifi, then right-click the group -> *Download flow definition* -> *Without external services* and overwrite `nifi/flows/ingest-to-raw.json` (NiFi leaves sensitive values out). Check `git diff` for secrets before committing; `docker compose run --rm lake-tests pytest -q -m "not integration"` fails if a development secret slips in.
+2. **In code:** edit `nifi/tools/build_flow.py` and regenerate. This builds the group in the running NiFi (deleting the deployed copy first), validates it, exports it and removes the temporary copy:
+
+   ```bash
+   docker compose run --rm --build --entrypoint python nifi-init build_flow.py --replace
+   docker compose run --rm nifi-init        # deploys the new export again (sets secrets, starts processors)
+   ```
+
+To start the ingestion over from nothing: `docker compose down -v` (this also clears NiFi's incremental state, so everything is extracted again).
+
 ## Tests
 
-Strict TDD with pytest, run inside the generators image (PostgreSQL and MongoDB integration tests run too because compose starts them):
+Strict TDD with pytest. Data generators (PostgreSQL and MongoDB integration tests run too because compose starts them):
 
 ```bash
 docker compose run --rm generators pytest -q
+```
+
+Ingestion layer (NiFi deployment logic, exported flow definition, and the lake itself: paths, JSON Lines, completeness, incremental extraction). The integration part needs the stack up and takes about 3-4 minutes because it waits for NiFi runs:
+
+```bash
+docker compose run --rm --build lake-tests                                    # everything
+docker compose run --rm --build lake-tests pytest -q -m "not integration"     # unit + flow definition only (seconds)
 ```
 
 ## Layout
@@ -92,6 +149,8 @@ env.example            all credentials and tunables
 postgres/init/         creates the four databases and owner users
 generators/            seeded generators, loaders and Kafka producer (+ tests)
 nifi/                  NiFi image with the PostgreSQL JDBC driver
+nifi/flows/            exported flow definition (ingest-to-raw.json)
+nifi/tools/            nifi-init (deployment), build_flow.py (flow builder/exporter) and their tests
 airflow/               Airflow image, DAGs in airflow/dags
 quality/  dw/          mounted into Airflow (filled in later tasks)
 data/csv/              generated CSV sources
