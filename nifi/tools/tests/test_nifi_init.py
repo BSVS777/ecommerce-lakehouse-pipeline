@@ -122,6 +122,13 @@ def test_update_payload_sets_every_known_parameter_and_keeps_revision():
     assert by_name["postgres.url"]["value"] == "jdbc:postgresql://postgres:5432/marketplace"
 
 
+def test_update_payload_keeps_the_sensitive_flag_of_each_parameter():
+    payload = build_parameter_context_update(context_entity(), parameter_values(ENV))
+    by_name = {p["parameter"]["name"]: p["parameter"] for p in payload["component"]["parameters"]}
+    assert by_name["postgres.password"]["sensitive"] is True
+    assert by_name["postgres.user"]["sensitive"] is False
+
+
 def test_update_payload_only_contains_parameters_declared_in_the_context():
     payload = build_parameter_context_update(context_entity(), parameter_values(ENV))
     names = {p["parameter"]["name"] for p in payload["component"]["parameters"]}
