@@ -1,0 +1,8 @@
+# Same major versions as the Airflow 2.10.5 image, so the package behaves the
+# same standalone and inside the DAG task.
+numpy==1.26.4
+pandas==2.1.4
+pyarrow==19.0.0
+boto3==1.36.3
+psycopg2-binary==2.9.10
+pytest==8.3.3

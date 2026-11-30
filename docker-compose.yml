@@ -250,6 +250,50 @@ services:
     volumes:
       - ./quality:/app/quality
 
+  # Data warehouse stage: curated (Parquet) -> PostgreSQL star schema `dw`.
+  # Opt-in profile (never started by `up`; Airflow calls the same code in T6):
+  #   docker compose run --rm --build dw                          # DDL + dimensions + facts + validation
+  #   docker compose run --rm dw python -m dw.run validate        # only validate against curated
+  #   docker compose run --rm dw-tests                            # unit + integration tests
+  # ./dw is mounted, so editing the SQL or the loaders needs no rebuild; ./quality
+  # is mounted read-only because the curated zone is read with quality.lake.
+  dw:
+    build: ./dw
+    image: ecommerce-dw:latest
+    container_name: dw
+    profiles: ["dw"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment: &dw-env
+      DW_DSN: postgresql://${DW_DB_USER:-dw}:${DW_DB_PASSWORD:-dw_dev}@postgres:5432/dw
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+    volumes:
+      - ./dw:/app/dw
+      - ./quality:/app/quality:ro
+
+  dw-tests:
+    build: ./dw
+    image: ecommerce-dw:latest
+    container_name: dw-tests
+    profiles: ["dw"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    command: ["pytest", "-c", "dw/pytest.ini", "-q", "dw/tests"]
+    environment: *dw-env
+    volumes:
+      - ./dw:/app/dw
+      - ./quality:/app/quality:ro
+
   airflow:
     build: ./airflow
     image: ecommerce-airflow:2.10.5
