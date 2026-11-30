@@ -41,15 +41,27 @@ def content_hash(s3, entity):
     return hashlib.sha256(frame.to_json(orient="records", date_format="iso").encode()).hexdigest()
 
 
+def raw_keys(s3):
+    return {e: lake.list_keys(s3, lake.raw_prefix(spec.source, e)) for e, spec in ENTITIES.items()}
+
+
 @pytest.fixture(scope="module")
 def runs(real_s3):
+    """Two consecutive runs over the same raw input. The Kafka producer keeps writing live
+    events, so a pair is retried if a new raw object landed in between (then the input differs)."""
     wait_for_raw(real_s3)
-    first = quality_run.run(real_s3)
-    snap1 = {z: etags(real_s3, z) for z in ("curated/", "rejected/")}
-    hashes1 = {e: content_hash(real_s3, e) for e in ENTITIES}
-    second = quality_run.run(real_s3)
-    snap2 = {z: etags(real_s3, z) for z in ("curated/", "rejected/")}
-    hashes2 = {e: content_hash(real_s3, e) for e in ENTITIES}
+    for _ in range(5):
+        before = raw_keys(real_s3)
+        first = quality_run.run(real_s3)
+        snap1 = {z: etags(real_s3, z) for z in ("curated/", "rejected/")}
+        hashes1 = {e: content_hash(real_s3, e) for e in ENTITIES}
+        second = quality_run.run(real_s3)
+        snap2 = {z: etags(real_s3, z) for z in ("curated/", "rejected/")}
+        hashes2 = {e: content_hash(real_s3, e) for e in ENTITIES}
+        if raw_keys(real_s3) == before:
+            break
+    else:
+        pytest.fail("raw kept changing during every attempt; cannot compare two runs")
     return dict(first=first, second=second, snap=(snap1, snap2), hashes=(hashes1, hashes2))
 
 
