@@ -114,3 +114,100 @@ def build_dim_canal(*channel_series: pd.Series) -> pd.DataFrame:
 
 def build_dim_mensajeria(mensajerias: pd.DataFrame) -> pd.DataFrame:
     return mensajerias[DIM_COLUMNS["dim_mensajeria"]].sort_values("mensajeria_id").reset_index(drop=True)
+
+
+# --- facts --------------------------------------------------------------------------
+
+def _sk(values: pd.Series, mapping: dict) -> pd.Series:
+    """Surrogate keys for natural keys; anything missing from the dimension is the unknown member."""
+    return values.astype(object).map(mapping).fillna(UNKNOWN_SK).astype("int64")
+
+
+def _tiempo_sk(dates: pd.Series, mapping: dict) -> pd.Series:
+    """Dates must exist in dim_tiempo (it is generated from the same data): a missing one is a bug."""
+    keys = dates.map(mapping)
+    if keys.isna().any():
+        missing = dates[keys.isna()].iloc[0]
+        raise LookupError(f"dim_tiempo has no row for {missing.isoformat()}: reload the dimensions first")
+    return keys.astype("int64")
+
+
+def _activity_keys(fechas: pd.Series, producto_id: pd.Series, canal: pd.Series,
+                   producto_vendedor: dict, keys: dict) -> pd.DataFrame:
+    """Surrogate keys of the grain. The seller is the one of the product (docs/decisions.md D-24)."""
+    return pd.DataFrame({
+        "tiempo_sk": _tiempo_sk(fechas, keys["tiempo"]).to_numpy(),
+        "producto_sk": _sk(producto_id, keys["producto"]).to_numpy(),
+        "vendedor_sk": _sk(producto_id.astype(object).map(producto_vendedor), keys["vendedor"]).to_numpy(),
+        "canal_sk": _sk(canal, keys["canal"]).to_numpy(),
+    })
+
+
+def build_fact_actividad(clickstream: pd.DataFrame, detalle_pedido: pd.DataFrame, pedidos: pd.DataFrame,
+                         productos: pd.DataFrame, keys: dict) -> pd.DataFrame:
+    """Day x product x seller x channel: funnel counts from the clickstream plus sales from the order lines.
+
+    Keys are mapped BEFORE aggregating, so several unknown products collapse into the
+    unknown member without counting an order twice."""
+    measures = FACT_COLUMNS["fact_actividad_producto"][len(ACTIVIDAD_GRAIN):]
+    producto_vendedor = dict(zip(productos["id"].astype(object), productos["vendedor_id"].astype(object)))
+
+    unexpected = set(clickstream["tipo"].dropna().unique()) - set(EVENT_MEASURES)
+    if unexpected:
+        raise ValueError(f"unexpected clickstream event types {sorted(unexpected)}: add them to EVENT_MEASURES")
+    if len(clickstream):
+        clicks = _activity_keys(pd.to_datetime(clickstream["ts"]).dt.date.reset_index(drop=True),
+                                clickstream["producto_id"].reset_index(drop=True),
+                                clickstream["canal"].reset_index(drop=True), producto_vendedor, keys)
+        clicks["medida"] = clickstream["tipo"].map(EVENT_MEASURES).to_numpy()
+        funnel = (clicks.groupby(ACTIVIDAD_GRAIN + ["medida"]).size().unstack("medida", fill_value=0)
+                  .reindex(columns=list(EVENT_MEASURES.values()), fill_value=0).reset_index())
+    else:
+        funnel = pd.DataFrame(columns=ACTIVIDAD_GRAIN + list(EVENT_MEASURES.values()))
+
+    order_dates = pedidos[["id", "canal", "fecha_pedido"]].rename(columns={"id": "pedido_id"})
+    lines = detalle_pedido.merge(order_dates, on="pedido_id", how="inner")
+    if len(lines):
+        sales = _activity_keys(pd.to_datetime(lines["fecha_pedido"]).dt.date.reset_index(drop=True),
+                               lines["producto_id"].reset_index(drop=True),
+                               lines["canal"].reset_index(drop=True), producto_vendedor, keys)
+        sales["pedido_id"] = lines["pedido_id"].to_numpy()
+        sales["unidades"] = lines["cantidad"].to_numpy()
+        sales["monto"] = lines["subtotal"].astype("float64").to_numpy()
+        sales = (sales.groupby(ACTIVIDAD_GRAIN)
+                 .agg(pedidos=("pedido_id", "nunique"), unidades=("unidades", "sum"), monto=("monto", "sum"))
+                 .reset_index())
+    else:
+        sales = pd.DataFrame(columns=ACTIVIDAD_GRAIN + ["pedidos", "unidades", "monto"])
+
+    fact = funnel.merge(sales, on=ACTIVIDAD_GRAIN, how="outer")
+    fact = fact.rename(columns=EVENT_MEASURES)
+    for column in measures:
+        fact[column] = fact[column].fillna(0)
+    fact["monto"] = fact["monto"].astype("float64").round(2)
+    for column in ACTIVIDAD_GRAIN + [m for m in measures if m != "monto"]:
+        fact[column] = fact[column].astype("int64")
+    return fact[FACT_COLUMNS["fact_actividad_producto"]].sort_values(ACTIVIDAD_GRAIN).reset_index(drop=True)
+
+
+def build_fact_despachos(envios: pd.DataFrame, pedidos: pd.DataFrame, keys: dict) -> pd.DataFrame:
+    """One row per dispatched order. Shipments without a curated order are not loaded
+    (quality rule R09 rejects them; validation would show the missing row anyway)."""
+    orders = pedidos[["id", "vendedor_id", "canal", "fecha_pedido"]].rename(columns={"id": "pedido_id"})
+    merged = envios.merge(orders, on="pedido_id", how="inner")
+    despacho = pd.to_datetime(merged["fecha_despacho"])
+    entrega = pd.to_datetime(merged["fecha_entrega"])
+    horas_despacho = ((despacho - pd.to_datetime(merged["fecha_pedido"])).dt.total_seconds() / 3600).round(2)
+    horas_entrega = ((entrega - despacho).dt.total_seconds() / 3600).round(2)
+    fact = pd.DataFrame({
+        "pedido_id": merged["pedido_id"].astype("int64").to_numpy(),
+        "tiempo_sk": _tiempo_sk(despacho.dt.date.reset_index(drop=True), keys["tiempo"]).to_numpy(),
+        "vendedor_sk": _sk(merged["vendedor_id"].reset_index(drop=True), keys["vendedor"]).to_numpy(),
+        "canal_sk": _sk(merged["canal"].reset_index(drop=True), keys["canal"]).to_numpy(),
+        "mensajeria_sk": _sk(merged["mensajeria_id"].reset_index(drop=True), keys["mensajeria"]).to_numpy(),
+        "despachos": 1,
+        "entregas": entrega.notna().astype("int64").to_numpy(),
+        "horas_despacho": horas_despacho.to_numpy(),
+        "horas_entrega": horas_entrega.to_numpy(),
+    })
+    return fact[FACT_COLUMNS["fact_despachos"]].sort_values("pedido_id").reset_index(drop=True)

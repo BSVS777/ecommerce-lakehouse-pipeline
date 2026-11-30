@@ -32,3 +32,20 @@ def load_dimensions(conn=None, s3=None, frames=None) -> dict:
         for table in db.DIMENSIONS:
             result[table] = db.upsert_dimension(connection, table, dims[table])
     return result
+
+
+def load_facts(conn=None, s3=None, frames=None) -> dict:
+    """Rebuild both fact tables from curated. The frames are built first (so a bug cannot
+    leave the tables half empty), then DELETE + COPY run in ONE transaction: readers see the
+    old content until the commit and a rerun gives exactly the same rows.
+    Returns {table: row count}."""
+    frames = _frames(frames, s3)
+    with db.transaction(conn) as connection:
+        keys = db.load_key_maps(connection)
+        actividad = model.build_fact_actividad(frames["clickstream"], frames["detalle_pedido"],
+                                               frames["pedidos"], frames["productos"], keys)
+        despachos = model.build_fact_despachos(frames["envios"], frames["pedidos"], keys)
+        return {
+            "fact_actividad_producto": db.replace_fact(connection, "fact_actividad_producto", actividad),
+            "fact_despachos": db.replace_fact(connection, "fact_despachos", despachos),
+        }
