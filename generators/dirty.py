@@ -7,6 +7,7 @@ result is reproducible. The quality stage later detects and rejects these.
 from __future__ import annotations
 
 import random
+from datetime import timedelta
 
 CANAL_VARIANTS = {
     "web": ["WEB ", " web", "Web"],
@@ -41,3 +42,25 @@ def corrupt_canal(pedidos: list[dict], rng: random.Random, count: int) -> list[d
     for i in pick_indices(rng, len(pedidos), count):
         pedidos[i]["canal"] = rng.choice(CANAL_VARIANTS[pedidos[i]["canal"]])
     return pedidos
+
+
+def corrupt_puntaje(resenas: list[dict], rng: random.Random, count: int) -> list[dict]:
+    """Review scores outside the valid 1-5 range (0 or 6)."""
+    for i in pick_indices(rng, len(resenas), count):
+        resenas[i]["puntaje"] = rng.choice([0, 6])
+    return resenas
+
+
+def orphan_producto(resenas: list[dict], rng: random.Random, count: int, max_producto_id: int) -> list[dict]:
+    """Reviews pointing to a product that does not exist in the OLTP catalog."""
+    for offset, i in enumerate(pick_indices(rng, len(resenas), count), start=1):
+        resenas[i]["producto_id"] = max_producto_id + 1000 + offset
+    return resenas
+
+
+def invert_entrega(envios: list[dict], rng: random.Random, count: int) -> list[dict]:
+    """Shipments delivered before they were dispatched."""
+    delivered = [i for i, e in enumerate(envios) if e["fecha_entrega"] is not None]
+    for i in rng.sample(delivered, min(count, len(delivered))):
+        envios[i]["fecha_entrega"] = envios[i]["fecha_despacho"] - timedelta(hours=rng.uniform(1, 72))
+    return envios

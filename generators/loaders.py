@@ -1,15 +1,19 @@
-"""Thin I/O layer: writes already-generated data to PostgreSQL.
+"""Thin I/O layer: writes already-generated data to PostgreSQL, MongoDB and CSV.
 
-All loads are idempotent: DDL uses IF NOT EXISTS and rows are inserted with
-ON CONFLICT DO NOTHING, so re-running never duplicates data.
+All loads are idempotent: DDL uses IF NOT EXISTS, PostgreSQL rows are inserted
+with ON CONFLICT DO NOTHING, MongoDB documents are upserted by _id and CSV
+files are rewritten atomically, so re-running never duplicates data.
 """
 from __future__ import annotations
 
+import csv
 import os
+from datetime import datetime
 from pathlib import Path
 
 import psycopg2
 from psycopg2.extras import execute_values
+from pymongo import MongoClient, ReplaceOne
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -59,3 +63,61 @@ def load_postgres(conn, data: dict[str, list[dict]]) -> dict[str, int]:
             counts[table] = len(rows)
     conn.commit()
     return counts
+
+
+# ---------------------------------------------------------------- MongoDB
+
+MONGO_COLLECTIONS = ["catalogo", "resenas"]
+
+
+def connect_mongo() -> MongoClient:
+    return MongoClient(
+        host=os.getenv("MONGO_HOST", "mongo"),
+        port=int(os.getenv("MONGO_PORT", "27017")),
+        username=os.getenv("MONGO_USER", "mongo"),
+        password=os.getenv("MONGO_PASSWORD", "mongo_dev"),
+        authSource="admin",
+        serverSelectionTimeoutMS=5000,
+    )
+
+
+def load_mongo(db, data: dict[str, list[dict]]) -> dict[str, int]:
+    """Upsert documents by _id and create the lookup indexes."""
+    counts = {}
+    for name in MONGO_COLLECTIONS:
+        operations = [ReplaceOne({"_id": doc["_id"]}, doc, upsert=True) for doc in data[name]]
+        db[name].bulk_write(operations, ordered=False)
+        counts[name] = len(operations)
+    db["catalogo"].create_index("categoria")
+    db["resenas"].create_index("producto_id")
+    return counts
+
+
+# -------------------------------------------------------------------- CSV
+
+CSV_COLUMNS = {
+    "envios": ["pedido_id", "mensajeria_id", "fecha_despacho", "fecha_entrega", "estado"],
+    "mensajerias": ["mensajeria_id", "nombre", "cobertura"],
+}
+
+
+def _csv_value(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
+
+
+def write_csv(path, rows: list[dict], columns: list[str]) -> int:
+    """Write a CSV atomically (temp file + rename); None becomes an empty field."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    with temp.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(columns)
+        for row in rows:
+            writer.writerow([_csv_value(row[c]) for c in columns])
+    os.replace(temp, path)
+    return len(rows)
