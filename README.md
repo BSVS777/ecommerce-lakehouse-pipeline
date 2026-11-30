@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2) and NiFi ingestion to the raw zone (T3) are in place; quality, DW, DAG and dashboards follow.
+Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3) and the quality stage to curated/rejected (T4) are in place; DW, DAG, cube and dashboards follow.
 
 ## Quick start
 
