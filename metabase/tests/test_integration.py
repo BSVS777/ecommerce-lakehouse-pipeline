@@ -126,7 +126,7 @@ def test_every_card_runs_in_metabase_and_a_filter_changes_the_result(mb, defs, b
         result = dashcard_query(mb, full, dashcard)
         assert result["status"] == "completed", result.get("error")
         assert result["data"]["rows"], dashcard["card"]["name"]
-    funnel = next(dc for dc in full["dashcards"] if dc["card"]["name"] == defs.cards["embudo"]["name"])
+    funnel = next(dc for dc in full["dashcards"] if dc["card_id"] and dc["card"]["name"] == defs.cards["embudo"]["name"])
     mapping = next(m for m in funnel["parameter_mappings"] if m["parameter_id"] == "categoria")
     filtered = dashcard_query(mb, full, funnel, [{"id": "categoria", "type": "string/=", "value": [category],
                                                   "target": mapping["target"]}])

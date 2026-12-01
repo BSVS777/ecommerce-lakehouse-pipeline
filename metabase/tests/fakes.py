@@ -46,7 +46,8 @@ class FakeMetabase:
         self.calls.append((method, path))
         body = copy.deepcopy(body)
         if (method, path) == ("GET", "/api/session/properties"):
-            return {"setup-token": None if self.set_up else "setup-token-1", "version": {"tag": "v0.50.26"}}
+            # like v0.50: the setup token stays in the properties after setup, `has-user-setup` tells
+            return {"setup-token": "setup-token-1", "has-user-setup": self.set_up, "version": {"tag": "v0.50.26"}}
         if (method, path) == ("POST", "/api/setup"):
             if self.set_up:
                 raise ApiError(403, "The /api/setup route can only be used to create the first user")
