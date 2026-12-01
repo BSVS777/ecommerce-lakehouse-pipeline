@@ -62,6 +62,12 @@ def fake_s3():
 
 
 @pytest.fixture(autouse=True)
+def pseudonym_key(monkeypatch):
+    """The stage refuses to write curated data without a pseudonymization key (D-32)."""
+    monkeypatch.setenv("PSEUDONYM_KEY", "test-only-pseudonym-key")
+
+
+@pytest.fixture(autouse=True)
 def restore_registry():
     """A test may register extra rules; the registry is restored afterwards."""
     before = dict(registry.REGISTRY)
