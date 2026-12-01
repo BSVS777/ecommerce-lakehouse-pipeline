@@ -1,0 +1,634 @@
+{
+  "metabase_version": "v0.50.26",
+  "database": {
+    "name": "Marketplace DW",
+    "engine": "postgres",
+    "dbname": "dw",
+    "user": "bi_lector"
+  },
+  "collection": "Marketplace Grupo 12",
+  "dashboard": {
+    "name": "Marketplace: decisiones comerciales",
+    "description": "Embudo de conversión, productos con muchas visitas y pocas ventas, y vendedores lentos para despachar. Datos sintéticos (semilla 417230865) del caso marketplace, Grupo 12.",
+    "parameters": [
+      {
+        "id": "categoria",
+        "name": "Categoría",
+        "slug": "categoria",
+        "type": "string/=",
+        "values_source": {
+          "type": "card",
+          "card": "Valores del filtro Categoría",
+          "value_field": [
+            "field",
+            "categoria",
+            {
+              "base-type": "type/Text"
+            }
+          ]
+        }
+      },
+      {
+        "id": "canal",
+        "name": "Canal",
+        "slug": "canal",
+        "type": "string/=",
+        "values_source": {
+          "type": "card",
+          "card": "Valores del filtro Canal",
+          "value_field": [
+            "field",
+            "canal",
+            {
+              "base-type": "type/Text"
+            }
+          ]
+        }
+      },
+      {
+        "id": "mes",
+        "name": "Mes (AAAA-MM)",
+        "slug": "mes",
+        "type": "string/=",
+        "values_source": {
+          "type": "card",
+          "card": "Valores del filtro Mes",
+          "value_field": [
+            "field",
+            "mes",
+            {
+              "base-type": "type/Text"
+            }
+          ]
+        }
+      },
+      {
+        "id": "mensajeria",
+        "name": "Mensajería",
+        "slug": "mensajeria",
+        "type": "string/=",
+        "values_source": {
+          "type": "card",
+          "card": "Valores del filtro Mensajería",
+          "value_field": [
+            "field",
+            "mensajeria",
+            {
+              "base-type": "type/Text"
+            }
+          ]
+        }
+      }
+    ],
+    "dashcards": [
+      {
+        "row": 0,
+        "col": 0,
+        "size_x": 24,
+        "size_y": 2,
+        "text": "**Datos sintéticos** generados con semilla (caso marketplace, Grupo 12). Filtros: *Categoría*, *Canal* y *Mes* actúan sobre el embudo y los productos; *Mes* y *Mensajería* sobre los despachos. Cada gráfico indica su fuente (vista del cubo OLAP o tabla de hechos) en su descripción. \"Pedidos despachados\" cuenta pedidos con envío, no pedidos realizados."
+      },
+      {
+        "row": 2,
+        "col": 0,
+        "size_x": 24,
+        "size_y": 1,
+        "text": "## 1. ¿Dónde se cae el embudo de conversión?"
+      },
+      {
+        "row": 3,
+        "col": 0,
+        "size_x": 8,
+        "size_y": 7,
+        "card": "Embudo de conversión",
+        "parameter_mappings": [
+          {
+            "parameter_id": "canal",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "canal"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 3,
+        "col": 8,
+        "size_x": 8,
+        "size_y": 7,
+        "card": "Abandono entre etapas del embudo (%)",
+        "parameter_mappings": [
+          {
+            "parameter_id": "canal",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "canal"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 3,
+        "col": 16,
+        "size_x": 8,
+        "size_y": 7,
+        "card": "Conversión por canal y etapa (%)",
+        "parameter_mappings": [
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 10,
+        "col": 0,
+        "size_x": 24,
+        "size_y": 1,
+        "text": "## 2. ¿Qué productos tienen muchas visitas y pocas ventas?"
+      },
+      {
+        "row": 11,
+        "col": 0,
+        "size_x": 14,
+        "size_y": 8,
+        "card": "Productos muy visitados con pocas ventas",
+        "parameter_mappings": [
+          {
+            "parameter_id": "canal",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "canal"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 11,
+        "col": 14,
+        "size_x": 10,
+        "size_y": 8,
+        "card": "Visitas contra unidades vendidas por producto",
+        "parameter_mappings": [
+          {
+            "parameter_id": "canal",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "canal"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 19,
+        "col": 0,
+        "size_x": 24,
+        "size_y": 1,
+        "text": "## 3. ¿Qué vendedores despachan lento?"
+      },
+      {
+        "row": 20,
+        "col": 0,
+        "size_x": 12,
+        "size_y": 8,
+        "card": "Vendedores más lentos para despachar",
+        "parameter_mappings": [
+          {
+            "parameter_id": "mensajeria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mensajeria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 20,
+        "col": 12,
+        "size_x": 12,
+        "size_y": 8,
+        "card": "Tiempos de despacho y entrega por mensajería",
+        "parameter_mappings": [
+          {
+            "parameter_id": "mensajeria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mensajeria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 28,
+        "col": 0,
+        "size_x": 24,
+        "size_y": 1,
+        "text": "## Contexto: ventas"
+      },
+      {
+        "row": 29,
+        "col": 0,
+        "size_x": 12,
+        "size_y": 7,
+        "card": "Ventas mensuales (colones)",
+        "parameter_mappings": [
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "row": 29,
+        "col": 12,
+        "size_x": 12,
+        "size_y": 7,
+        "card": "Ventas por categoría (colones)",
+        "parameter_mappings": [
+          {
+            "parameter_id": "categoria",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "categoria"
+              ]
+            ]
+          },
+          {
+            "parameter_id": "mes",
+            "target": [
+              "variable",
+              [
+                "template-tag",
+                "mes"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "cards": [
+    {
+      "name": "Abandono entre etapas del embudo (%)",
+      "description": "Pregunta 1. Porcentaje que continúa y que abandona entre etapas consecutivas; la barra más grande de 'Abandonan' es donde se cae el embudo. Razón de sumas sobre dw.fact_actividad_producto.",
+      "display": "bar",
+      "sql": "-- Question 1: share of the audience that continues and that drops between consecutive stages.\n-- Rates are ratios of sums (never an average of daily or per-product rates).\nWITH base AS (\n    SELECT sum(f.visitas)           AS visitas,\n           sum(f.agregados_carrito) AS carrito,\n           sum(f.checkouts)         AS checkout,\n           sum(f.compras_click)     AS compra\n    FROM dw.fact_actividad_producto f\n    JOIN dw.dim_producto p ON p.producto_sk = f.producto_sk\n    JOIN dw.dim_canal    c ON c.canal_sk    = f.canal_sk\n    JOIN dw.dim_tiempo   t ON t.tiempo_sk   = f.tiempo_sk\n    WHERE 1 = 1\n      [[AND p.categoria = {{categoria}}]]\n      [[AND c.canal = {{canal}}]]\n      [[AND t.anio_mes = {{mes}}]]\n)\nSELECT \"Transición\", \"Continúan (%)\", round(100 - \"Continúan (%)\", 1) AS \"Abandonan (%)\"\nFROM (\n    SELECT 1 AS orden, 'Visita → carrito'    AS \"Transición\", round(100.0 * carrito  / nullif(visitas, 0), 1) AS \"Continúan (%)\" FROM base\n    UNION ALL\n    SELECT 2,          'Carrito → checkout',                  round(100.0 * checkout / nullif(carrito, 0), 1)                    FROM base\n    UNION ALL\n    SELECT 3,          'Checkout → compra',                   round(100.0 * compra   / nullif(checkout, 0), 1)                   FROM base\n) transiciones\nORDER BY orden\n",
+      "template_tags": [
+        "canal",
+        "categoria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Transición"
+        ],
+        "stackable.stack_type": "stacked",
+        "graph.y_axis.title_text": "% de la etapa anterior",
+        "graph.x_axis.title_text": "Transición",
+        "graph.metrics": [
+          "Continúan (%)",
+          "Abandonan (%)"
+        ]
+      }
+    },
+    {
+      "name": "Conversión por canal y etapa (%)",
+      "description": "Pregunta 1. Tasa de paso entre etapas para cada canal (web, app). Fuente: dw.v_cubo_embudo_cube (CUBE canal x categoría), nivel canal_categoria; las tasas son razón de sumas.",
+      "display": "bar",
+      "sql": "-- Question 1 by channel. Reads the CUBE view at its finest level (channel x category) and\n-- re-aggregates: sums of events first, rates after, so a category filter stays exact.\nSELECT canal AS \"Canal\",\n       round(100.0 * sum(agregados_carrito) / nullif(sum(visitas), 0), 1)         AS \"Visita → carrito (%)\",\n       round(100.0 * sum(checkouts)         / nullif(sum(agregados_carrito), 0), 1) AS \"Carrito → checkout (%)\",\n       round(100.0 * sum(compras_click)     / nullif(sum(checkouts), 0), 1)         AS \"Checkout → compra (%)\"\nFROM dw.v_cubo_embudo_cube\nWHERE nivel = 'canal_categoria'\n  [[AND categoria = {{categoria}}]]\nGROUP BY canal\nORDER BY canal\n",
+      "template_tags": [
+        "categoria"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Canal"
+        ],
+        "graph.y_axis.title_text": "%",
+        "graph.metrics": [
+          "Visita → carrito (%)",
+          "Carrito → checkout (%)",
+          "Checkout → compra (%)"
+        ]
+      }
+    },
+    {
+      "name": "Embudo de conversión",
+      "description": "Pregunta 1. Eventos por etapa del embudo (visita, carrito, checkout, compra). Fuente: dw.fact_actividad_producto. Los eventos son aditivos, por lo que cualquier combinación de filtros es exacta.",
+      "display": "funnel",
+      "sql": "-- Question 1: where does the conversion funnel drop off? Events per stage over the activity fact.\n-- Every column is additive, so any combination of the three filters is exact.\nWITH base AS (\n    SELECT sum(f.visitas)           AS visitas,\n           sum(f.agregados_carrito) AS carrito,\n           sum(f.checkouts)         AS checkout,\n           sum(f.compras_click)     AS compra\n    FROM dw.fact_actividad_producto f\n    JOIN dw.dim_producto p ON p.producto_sk = f.producto_sk\n    JOIN dw.dim_canal    c ON c.canal_sk    = f.canal_sk\n    JOIN dw.dim_tiempo   t ON t.tiempo_sk   = f.tiempo_sk\n    WHERE 1 = 1\n      [[AND p.categoria = {{categoria}}]]\n      [[AND c.canal = {{canal}}]]\n      [[AND t.anio_mes = {{mes}}]]\n)\nSELECT etapa, eventos\nFROM (\n    SELECT 1 AS orden, '1. Visitas al producto'      AS etapa, visitas  AS eventos FROM base\n    UNION ALL\n    SELECT 2,          '2. Agregados al carrito',              carrito            FROM base\n    UNION ALL\n    SELECT 3,          '3. Inicios de checkout',               checkout           FROM base\n    UNION ALL\n    SELECT 4,          '4. Compras (clic de compra)',          compra             FROM base\n) etapas\nORDER BY orden\n",
+      "template_tags": [
+        "canal",
+        "categoria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "funnel.metric": "eventos",
+        "funnel.dimension": "etapa"
+      }
+    },
+    {
+      "name": "Productos muy visitados con pocas ventas",
+      "description": "Pregunta 2. Los 15 productos del cuartil superior de visitas con menos unidades vendidas por 100 visitas. Fuente: dw.fact_actividad_producto + dw.dim_producto.",
+      "display": "table",
+      "sql": "-- Question 2: products that are viewed a lot and sold little.\n-- \"Viewed a lot\" = visits in the top quartile of the products under the current filters;\n-- \"sold little\" = lowest units per 100 visits. Units and visits are additive, the rate is a ratio of sums.\nWITH productos AS (\n    SELECT p.producto_id, p.nombre, p.categoria,\n           sum(f.visitas)  AS visitas,\n           sum(f.unidades) AS unidades\n    FROM dw.fact_actividad_producto f\n    JOIN dw.dim_producto p ON p.producto_sk = f.producto_sk\n    JOIN dw.dim_canal    c ON c.canal_sk    = f.canal_sk\n    JOIN dw.dim_tiempo   t ON t.tiempo_sk   = f.tiempo_sk\n    WHERE 1 = 1\n      [[AND p.categoria = {{categoria}}]]\n      [[AND c.canal = {{canal}}]]\n      [[AND t.anio_mes = {{mes}}]]\n    GROUP BY p.producto_id, p.nombre, p.categoria\n)\nSELECT nombre    AS \"Producto\",\n       categoria AS \"Categoría\",\n       visitas   AS \"Visitas\",\n       unidades  AS \"Unidades vendidas\",\n       round(100.0 * unidades / nullif(visitas, 0), 2) AS \"Unidades por 100 visitas\"\nFROM productos\nWHERE visitas >= (SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY visitas) FROM productos)\nORDER BY \"Unidades por 100 visitas\" ASC, visitas DESC\nLIMIT 15\n",
+      "template_tags": [
+        "canal",
+        "categoria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "table.column_formatting": [
+          {
+            "max_value": 10,
+            "columns": [
+              "Unidades por 100 visitas"
+            ],
+            "type": "range",
+            "colors": [
+              "#ED6E6E",
+              "#FFFFFF"
+            ],
+            "min_value": 0,
+            "min_type": null,
+            "id": 0,
+            "operator": "=",
+            "max_type": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Tiempos de despacho y entrega por mensajería",
+      "description": "Pregunta 3. Horas promedio hasta el despacho y hasta la entrega por mensajería, con los pedidos despachados. Fuente: dw.mv_despachos_mes.",
+      "display": "bar",
+      "sql": "-- Question 3 by carrier: dispatch and delivery times per carrier. Averages are ratios of the\n-- summed hours to the summed dispatches (or deliveries), never an average of averages.\nSELECT mensajeria AS \"Mensajería\",\n       round(sum(horas_despacho) / sum(despachos), 1)            AS \"Horas promedio hasta despacho\",\n       round(sum(horas_entrega) / nullif(sum(entregas), 0), 1)   AS \"Horas promedio hasta entrega\",\n       sum(despachos)::bigint                                    AS \"Pedidos despachados\"\nFROM dw.mv_despachos_mes\nWHERE 1 = 1\n  [[AND anio_mes = {{mes}}]]\n  [[AND mensajeria = {{mensajeria}}]]\nGROUP BY mensajeria_sk, mensajeria\nORDER BY \"Horas promedio hasta despacho\" DESC\n",
+      "template_tags": [
+        "mensajeria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Mensajería"
+        ],
+        "graph.y_axis.title_text": "Horas",
+        "graph.metrics": [
+          "Horas promedio hasta despacho",
+          "Horas promedio hasta entrega"
+        ]
+      }
+    },
+    {
+      "name": "Valores del filtro Canal",
+      "description": "Lista que alimenta el desplegable del filtro Canal (dw.dim_canal).",
+      "display": "table",
+      "sql": "-- Values of the Canal filter (dropdown); the unknown member is not offered.\nSELECT canal\nFROM dw.dim_canal\nWHERE canal_sk > 0\nORDER BY canal\n",
+      "template_tags": [],
+      "visualization_settings": {}
+    },
+    {
+      "name": "Valores del filtro Categoría",
+      "description": "Lista que alimenta el desplegable del filtro Categoría (dw.dim_producto).",
+      "display": "table",
+      "sql": "-- Values of the Categoría filter (dropdown), read when the dashboard is opened.\nSELECT categoria\nFROM dw.dim_producto\nGROUP BY categoria\nORDER BY categoria\n",
+      "template_tags": [],
+      "visualization_settings": {}
+    },
+    {
+      "name": "Valores del filtro Mensajería",
+      "description": "Lista que alimenta el desplegable del filtro Mensajería (dw.dim_mensajeria).",
+      "display": "table",
+      "sql": "-- Values of the Mensajería filter (dropdown); the unknown member is not offered.\nSELECT nombre AS mensajeria\nFROM dw.dim_mensajeria\nWHERE mensajeria_sk > 0\nORDER BY nombre\n",
+      "template_tags": [],
+      "visualization_settings": {}
+    },
+    {
+      "name": "Valores del filtro Mes",
+      "description": "Lista que alimenta el desplegable del filtro Mes (dw.dim_tiempo).",
+      "display": "table",
+      "sql": "-- Values of the Mes filter (dropdown), as AAAA-MM.\nSELECT anio_mes AS mes\nFROM dw.dim_tiempo\nGROUP BY anio_mes\nORDER BY anio_mes\n",
+      "template_tags": [],
+      "visualization_settings": {}
+    },
+    {
+      "name": "Vendedores más lentos para despachar",
+      "description": "Pregunta 3. Los 10 vendedores con mayor promedio de horas entre el pedido y el despacho (mínimo 10 pedidos despachados). Fuente: dw.mv_despachos_mes (vista materializada, se refresca con el DAG).",
+      "display": "row",
+      "sql": "-- Question 3: which sellers dispatch slowly? Average hours from order to dispatch per seller.\n-- Read from the materialized view; the average is the ratio of the summed hours to the summed\n-- dispatches (D-20), and only sellers with at least 10 dispatched orders are ranked so a single\n-- late order cannot make a seller look slow.\nSELECT vendedor AS \"Vendedor\",\n       round(sum(horas_despacho) / sum(despachos), 1) AS \"Horas promedio hasta despacho\",\n       sum(despachos)::bigint AS \"Pedidos despachados\"\nFROM dw.mv_despachos_mes\nWHERE 1 = 1\n  [[AND anio_mes = {{mes}}]]\n  [[AND mensajeria = {{mensajeria}}]]\nGROUP BY vendedor_sk, vendedor\nHAVING sum(despachos) >= 10\nORDER BY \"Horas promedio hasta despacho\" DESC\nLIMIT 10\n",
+      "template_tags": [
+        "mensajeria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Vendedor"
+        ],
+        "graph.x_axis.title_text": "Horas promedio hasta despacho",
+        "graph.metrics": [
+          "Horas promedio hasta despacho"
+        ]
+      }
+    },
+    {
+      "name": "Ventas mensuales (colones)",
+      "description": "Contexto. Monto vendido por mes. Fuente: dw.v_cubo_ventas_rollup (ROLLUP año > mes > día x categoría), nivel mes. El último mes puede estar incompleto.",
+      "display": "line",
+      "sql": "-- Context: monthly sales trend. Reads the ROLLUP view at its month level and sums the\n-- category rows, which is exact because amount and units are additive.\nSELECT anio_mes                  AS \"Mes\",\n       sum(monto)::numeric(16,0) AS \"Monto vendido (₡)\",\n       sum(unidades)::bigint     AS \"Unidades\"\nFROM dw.v_cubo_ventas_rollup\nWHERE nivel_tiempo = 'mes'\n  AND nivel_categoria = 'categoria'\n  [[AND categoria = {{categoria}}]]\n  [[AND anio_mes = {{mes}}]]\nGROUP BY anio_mes\nORDER BY anio_mes\n",
+      "template_tags": [
+        "categoria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Mes"
+        ],
+        "graph.y_axis.title_text": "Colones",
+        "graph.x_axis.title_text": "Mes",
+        "graph.metrics": [
+          "Monto vendido (₡)"
+        ]
+      }
+    },
+    {
+      "name": "Ventas por categoría (colones)",
+      "description": "Contexto. Monto vendido por categoría. Fuente: dw.v_cubo_ventas_rollup (ROLLUP), nivel mes x categoría.",
+      "display": "row",
+      "sql": "-- Context: sales by category. Same ROLLUP view, month level, summed over the selected months.\nSELECT categoria                 AS \"Categoría\",\n       sum(monto)::numeric(16,0) AS \"Monto vendido (₡)\",\n       sum(unidades)::bigint     AS \"Unidades\"\nFROM dw.v_cubo_ventas_rollup\nWHERE nivel_tiempo = 'mes'\n  AND nivel_categoria = 'categoria'\n  [[AND categoria = {{categoria}}]]\n  [[AND anio_mes = {{mes}}]]\nGROUP BY categoria\nORDER BY \"Monto vendido (₡)\" DESC\n",
+      "template_tags": [
+        "categoria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Categoría"
+        ],
+        "graph.x_axis.title_text": "Colones",
+        "graph.metrics": [
+          "Monto vendido (₡)"
+        ]
+      }
+    },
+    {
+      "name": "Visitas contra unidades vendidas por producto",
+      "description": "Pregunta 2. Cada punto es un producto; los puntos con muchas visitas y pocas unidades son los candidatos a revisar (precio, ficha, stock). Fuente: dw.fact_actividad_producto.",
+      "display": "scatter",
+      "sql": "-- Question 2 in one picture: every product as a point (visits against units sold).\n-- Points far to the right and low are the products that attract visits and do not sell.\nSELECT p.nombre                AS \"Producto\",\n       sum(f.visitas)::bigint  AS \"Visitas\",\n       sum(f.unidades)::bigint AS \"Unidades vendidas\"\nFROM dw.fact_actividad_producto f\nJOIN dw.dim_producto p ON p.producto_sk = f.producto_sk\nJOIN dw.dim_canal    c ON c.canal_sk    = f.canal_sk\nJOIN dw.dim_tiempo   t ON t.tiempo_sk   = f.tiempo_sk\nWHERE 1 = 1\n  [[AND p.categoria = {{categoria}}]]\n  [[AND c.canal = {{canal}}]]\n  [[AND t.anio_mes = {{mes}}]]\nGROUP BY p.producto_id, p.nombre\nORDER BY \"Visitas\" DESC\n",
+      "template_tags": [
+        "canal",
+        "categoria",
+        "mes"
+      ],
+      "visualization_settings": {
+        "graph.dimensions": [
+          "Visitas"
+        ],
+        "graph.x_axis.title_text": "Visitas",
+        "graph.y_axis.title_text": "Unidades vendidas",
+        "graph.metrics": [
+          "Unidades vendidas"
+        ]
+      }
+    }
+  ]
+}
