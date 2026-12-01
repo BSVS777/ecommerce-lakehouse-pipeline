@@ -294,6 +294,108 @@ services:
       - ./dw:/app/dw
       - ./quality:/app/quality:ro
 
+  # Security stage (docs/security.md, decisions D-30 onward). `security-init` is part of
+  # `up`: it creates the least-privilege database roles and the masked views once the
+  # sources are loaded, and it is idempotent (re-run: `docker compose up -d` or
+  # `docker compose run --rm security-init`). The rest is opt-in (profile `security`):
+  #   docker compose run --rm backup                            # PostgreSQL + MongoDB -> MinIO backups/ with SHA-256 manifest
+  #   docker compose run --rm restore                           # verify checksums, restore into scratch targets, compare counts
+  #   docker compose run --rm retention [--apply]               # retention policy (dry-run unless --apply)
+  #   docker compose run --rm security-tests                    # unit + integration tests
+  # ./security is mounted, so editing the SQL or the commands needs no rebuild.
+  security-init:
+    build: ./security
+    image: ecommerce-security:latest
+    container_name: security-init
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      generators:
+        condition: service_completed_successfully
+    environment: &security-env
+      PG_HOST: postgres
+      PG_ADMIN_USER: ${POSTGRES_USER:-postgres}
+      PG_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+      # Passwords of the least-privilege roles (development defaults, see env.example).
+      NIFI_DB_PASSWORD: ${NIFI_DB_PASSWORD:-nifi_ingest_dev}
+      SUPPORT_DB_PASSWORD: ${SUPPORT_DB_PASSWORD:-soporte_dev}
+      BI_DB_PASSWORD: ${BI_DB_PASSWORD:-bi_lector_dev}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:-respaldo_dev}
+      MONGO_HOST: mongo
+      MONGO_USER: ${MONGO_USER:-mongo}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-mongo_dev}
+      MONGO_READER_PASSWORD: ${MONGO_READER_PASSWORD:-mongo_lector_dev}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+    volumes:
+      - ./security:/app/security
+
+  backup:
+    build: ./security
+    image: ecommerce-security:latest
+    container_name: backup
+    profiles: ["security"]
+    restart: "no"
+    depends_on:
+      security-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "security.backup"]
+    environment: *security-env
+    volumes:
+      - ./security:/app/security
+
+  restore:
+    build: ./security
+    image: ecommerce-security:latest
+    container_name: restore
+    profiles: ["security"]
+    restart: "no"
+    depends_on:
+      security-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "security.restore"]
+    environment: *security-env
+    volumes:
+      - ./security:/app/security
+
+  retention:
+    build: ./security
+    image: ecommerce-security:latest
+    container_name: retention
+    profiles: ["security"]
+    restart: "no"
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "security.retention"]
+    environment: *security-env
+    volumes:
+      - ./security:/app/security
+
+  security-tests:
+    build: ./security
+    image: ecommerce-security:latest
+    container_name: security-tests
+    profiles: ["security"]
+    restart: "no"
+    depends_on:
+      security-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    command: ["pytest", "-c", "security/pytest.ini", "-q", "security/tests"]
+    environment: *security-env
+    volumes:
+      - ./security:/app/security
+
   airflow:
     build: ./airflow
     image: ecommerce-airflow:2.10.5
