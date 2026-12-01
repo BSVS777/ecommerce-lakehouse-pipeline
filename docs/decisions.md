@@ -31,6 +31,10 @@ Dates use the dd/mm/yyyy format in this document.
 | D-23 | 30/11/2026 | Dimensions upserted (type 1), facts fully reloaded in one transaction |
 | D-24 | 30/11/2026 | Seller of an activity row comes from the product; `pedidos` is not additive across products |
 | D-25 | 30/11/2026 | Warehouse code in its own image, run by Airflow too; validation report in the lake |
+| D-26 | 30/11/2026 | One daily Airflow DAG that calls the pipeline functions directly |
+| D-27 | 30/11/2026 | Cube: views for ROLLUP and CUBE, one materialized view for dispatch |
+| D-28 | 30/11/2026 | The cube never exposes `pedidos`: it is called `pedidos_producto` |
+| D-29 | 30/11/2026 | Confirmed: order count naming, cube outside `dw.run all`, operational notes |
 
 ## D-01 Environment template named `env.example`
 - **Decision:** the credentials template is `env.example` instead of the usual `.env.example`.
@@ -206,3 +210,9 @@ Dates use the dd/mm/yyyy format in this document.
 - **Decision:** the cube names the measure `pedidos_producto` (distinct order-product pairs). It is additive over every level of the cube (an order-product pair belongs to exactly one day, product and channel) and equals the number of order lines, 10,979 on the default data. The cube objects have no column called `pedidos`; a test enforces it. The number of orders is `despachos` of `fact_despachos` (**dispatched** orders: 7,421 here, against 7,995 accepted orders, so it is not the number of orders placed).
 - **Averages and rates:** conversion rates, `precio_medio_unidad` and the average hours are computed from sums at each level (`sum(compras_click) / sum(visitas)`), never as an average of row-level values. The stored `*_promedio` columns of `mv_despachos_mes` are for reading one row; a dashboard that aggregates several rows must divide the summed hours by the summed `despachos` (or read `v_despachos_rollup`, which does it).
 - **Limit:** there is no distinct count of orders per category: it would need `pedido_id` in the activity fact (a finer grain) or a separate order fact, which the questions asked do not need.
+
+## D-29 Confirmed: order count naming, cube outside `dw.run all`, operational notes
+- **Order count (confirms D-28):** the cube keeps `pedidos_producto` and no distinct order count is added. The three decision questions of the case (funnel drop-off, products with many views and few sales, slow-dispatch sellers) are answered with events, `unidades`, `monto` and the dispatch measures; none needs the exact number of orders per category. Where a dashboard shows "orders", it uses `despachos` and is labelled as **dispatched orders** (7,421 of 7,995 accepted on the default data). Reversible if a question ever needs it: add an order-level fact (one row per order) instead of changing the activity grain.
+- **`python -m dw.run all` does not touch the cube:** `all` runs `ddl`, `dims`, `facts` and `validate`. The cube is built or refreshed by `python -m dw.run cube` or by the last DAG task `refresh_cube`. Why: the cube must only reflect a warehouse that passed validation (D-26), and keeping it a separate step lets the warehouse be reloaded and checked without refreshing the materialized view. After a manual `all`, run `cube` if Metabase must show the new data.
+- **Operational notes (also in the README):** (1) on Windows Git Bash prefix the DAG `pytest` command with `MSYS_NO_PATHCONV=1`; (2) `airflow dags test` must be called without a date (D-26); (3) a changed materialized view definition needs a `DROP MATERIALIZED VIEW ... CASCADE` first (D-27).
+- **Not verified (limitation):** a DAG run that starts on a fresh stack before NiFi has written raw data is expected to fail in `run_quality` and succeed on one of its two retries (1 minute apart). This path was not observed; if NiFi needs more than about 2 minutes, the first scheduled run fails and the next trigger (manual or the next day) succeeds.

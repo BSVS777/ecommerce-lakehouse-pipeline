@@ -165,7 +165,7 @@ docker compose run --rm quality                                  # the curated z
 docker compose run --rm --build dw                               # DDL + dimensions + facts + validation
 docker compose run --rm dw python -m dw.run validate             # only validate (also writes reports/dw/fecha=<date>/validation.json)
 docker compose run --rm dw python -m dw.run facts                # one step: ddl | dims | facts | validate | all
-docker compose exec airflow python -m dw.run all                 # same code inside Airflow
+docker compose exec airflow python -m dw.run all                 # same code inside Airflow (does not refresh the cube: run `cube` after it, D-29)
 docker compose run --rm dw-tests                                 # unit + integration tests
 docker compose run --rm dw-tests pytest -c dw/pytest.ini -q dw/tests -m "not integration"   # unit tests only (seconds)
 docker compose exec postgres psql -U dw -d dw -c "select * from dw.fact_despachos limit 5"
