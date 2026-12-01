@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) and the Airflow pipeline with the OLAP cube (T6) are in place; dashboards follow.
+Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) the Airflow pipeline with the OLAP cube (T6) and security (T7: roles, masking, pseudonymization, backup and restore with checksum, retention) are in place; dashboards follow.
 
 ## Quick start
 
@@ -195,6 +195,40 @@ docker compose run --rm dw-tests                                            # in
 
 On Windows with Git Bash, prefix the `pytest` line with `MSYS_NO_PATHCONV=1` (otherwise the path is rewritten). The Airflow image installs `pytest` for these tests. If you add or rename a DAG file, `docker compose exec airflow airflow dags reserialize` makes the scheduler see it at once (otherwise it takes up to 5 minutes).
 
+## Security
+
+Least-privilege roles, masked views, pseudonymization, backup and restore with SHA-256 checksum and a retention policy. Data classification and the justification under Ley N.º 8968: [`docs/security.md`](docs/security.md); decisions D-30 to D-35 in `docs/decisions.md`.
+
+`security-init` is part of `docker compose up -d` (it runs after the sources are loaded and is idempotent, so it also applies to an existing volume). It creates `nifi_ingest` (SELECT on the OLTP tables, used by NiFi), `soporte` (only the masked views), `bi_lector` (read-only on the warehouse, for Metabase), `respaldo` (read-only, used by the backup) and the MongoDB user `mongo_lector`; `PUBLIC` has no access. Buyer identifiers in curated are replaced by a keyed HMAC-SHA256 (`PSEUDONYM_KEY`, development default in `env.example`) and name, email and address are dropped.
+
+```bash
+# roles: what each one can and cannot do (passwords in env.example)
+docker compose exec -e PGPASSWORD=soporte_dev postgres psql -h 127.0.0.1 -U soporte -d marketplace -c "select * from seguridad.v_compradores_enmascarado limit 3"
+docker compose exec -e PGPASSWORD=soporte_dev postgres psql -h 127.0.0.1 -U soporte -d marketplace -c "select correo from public.compradores limit 1"      # permission denied
+docker compose exec -e PGPASSWORD=bi_lector_dev postgres psql -h 127.0.0.1 -U bi_lector -d dw -c "delete from dw.fact_despachos"                          # permission denied
+docker compose run --rm security-init                      # re-apply the roles by hand (idempotent)
+
+# backup -> MinIO backups/fecha=YYYY-MM-DD/<id>/ with manifest.json (sha256, sizes, row counts)
+docker compose run --rm --build backup
+# restore: verifies every SHA-256 BEFORE restoring, restores into marketplace_restore / dw_restore / Mongo marketplace_restore, compares counts
+docker compose run --rm restore                            # the latest backup; --backup-id <id> for another one
+docker compose exec postgres psql -U postgres -d dw_restore -c "select count(*) from dw.fact_despachos"
+
+# tamper test: corrupt one byte of the latest dw.dump in MinIO (the original is kept as dw.dump.orig), restore must refuse, then undo
+docker compose run --rm --entrypoint python restore -m security.tamper
+docker compose run --rm restore                            # CHECKSUM MISMATCH, exit status 2, no scratch database touched
+docker compose run --rm --entrypoint python restore -m security.tamper --undo
+
+# retention: raw 365 d, rejected 90 d, reports 180 d, backups 30 d (the latest backup is always kept)
+docker compose run --rm retention                          # dry run: shows what would be deleted
+docker compose run --rm retention --today 2027-03-15       # evaluate the policy at another date
+docker compose run --rm retention --apply                  # delete
+
+docker compose run --rm security-tests                     # unit + integration tests (roles, masking, backup, restore, tamper, retention)
+```
+
+Run `docker compose run --rm --build backup` once before the demo so the latest backup is current. On Windows Git Bash, prefix commands that carry container paths (such as `pytest -c security/pytest.ini ...`) with `MSYS_NO_PATHCONV=1`.
+
 ## Layout
 
 ```
@@ -208,6 +242,7 @@ nifi/tools/            nifi-init (deployment), build_flow.py (flow builder/expor
 airflow/               Airflow image, DAG marketplace_pipeline in airflow/dags (+ dags/tests)
 quality/               quality stage (rules, Parquet writer, report) and its tests; mounted into Airflow
 dw/                    star schema DDL, loaders, validation, OLAP cube SQL (sql/cube.sql) and tests; mounted into Airflow
+security/              roles and masked-view SQL (sql/), backup, restore, retention and their tests (profile `security`)
 data/csv/              generated CSV sources
-docs/                  design decisions log (and later the report)
+docs/                  design decisions log, security and data classification (security.md), models (and later the report)
 ```
