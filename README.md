@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) the Airflow pipeline with the OLAP cube (T6) and security (T7: roles, masking, pseudonymization, backup and restore with checksum, retention) are in place; dashboards follow.
+Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) the Airflow pipeline with the OLAP cube (T6), security (T7: roles, masking, pseudonymization, backup and restore with checksum, retention) and the Metabase dashboard with its decision sheet (T8) are in place.
 
 ## Quick start
 
@@ -27,7 +27,7 @@ The first start pulls several GB of images and takes a few minutes (NiFi is the 
 |---|---|---|
 | NiFi | http://localhost:8080/nifi (plain HTTP, no login) | - |
 | Airflow | http://localhost:8081 | `admin` / `admin` |
-| Metabase | http://localhost:3030 (container port 3000; change with `METABASE_PORT`) | created on first visit |
+| Metabase | http://localhost:3030 (container port 3000; change with `METABASE_PORT`) | `admin@marketplace.local` / `Marketplace2026!` (created by `metabase-init`) |
 | MinIO console | http://localhost:9001 | `minioadmin` / `minioadmin_dev` |
 | MinIO S3 API | http://localhost:9000, bucket `datalake` | same as above |
 | PostgreSQL | `localhost:5432`, databases `marketplace`, `dw`, `airflow`, `metabase` | per database, see `env.example` |
@@ -229,6 +229,32 @@ docker compose run --rm security-tests                     # unit + integration 
 
 Run `docker compose run --rm --build backup` once before the demo so the latest backup is current. On Windows Git Bash, prefix commands that carry container paths (such as `pytest -c security/pytest.ini ...`) with `MSYS_NO_PATHCONV=1`.
 
+## Dashboard (Metabase)
+
+URL: **http://localhost:3030** (user `admin@marketplace.local`, password `Marketplace2026!`, development defaults from `env.example`: `MB_ADMIN_EMAIL`, `MB_ADMIN_PASSWORD`). Open the collection *Marketplace Grupo 12* and the dashboard *Marketplace: decisiones comerciales*.
+
+It is provisioned automatically: the one-shot `metabase-init` (part of `docker compose up -d --build`) creates the admin user, registers the warehouse `dw` as the read-only role `bi_lector` (never the owner), syncs the schema and creates or updates the questions and the dashboard from the versioned files in `metabase/dashboard/`. It is idempotent (everything is matched by name and updated in place) and does not need the data: the cards show data as soon as the pipeline has built the warehouse and the cube (the DAG does it by itself after `up`, or run `quality`, `dw` and `dw.run cube` as in the sections above). Decisions D-37 to D-41 in `docs/decisions.md`.
+
+| Question of the case | Cards (chart type, source) |
+|---|---|
+| 1. Where does the funnel drop? | Funnel (funnel, fact), drop between stages (stacked bar, fact), conversion by channel (bar, `v_cubo_embudo_cube`) |
+| 2. Many views, few sales? | Top-quartile products with fewest units per 100 visits (table, fact + `dim_producto`), visits vs units per product (scatter) |
+| 3. Slow-dispatch sellers? | Ten slowest sellers (bar, `mv_despachos_mes`), dispatch and delivery hours per carrier (bar) |
+| Context | Monthly sales (line) and sales by category (bar), both from `v_cubo_ventas_rollup` |
+
+Four filters, wired to the cards that can use them: **Categoría**, **Canal**, **Mes (AAAA-MM)** (funnel, products, sales, dispatch) and **Mensajería** (dispatch). Their dropdowns read the values from the warehouse. "Pedidos despachados" means orders with a shipment, not orders placed.
+
+The three findings with figures, actions and limits are in [`docs/decision-sheet.md`](docs/decision-sheet.md) (Spanish).
+
+```bash
+docker compose run --rm metabase-init                      # provision again by hand (idempotent; also what `up` runs)
+docker compose run --rm metabase-export                    # dump the live dashboard to metabase/export/dashboard-export.json (committed)
+docker compose run --rm metabase-export --check            # exit 1 when the committed export differs from the live dashboard
+docker compose run --rm metabase-tests                     # unit + integration tests (needs the warehouse and the cube loaded)
+```
+
+Metabase OSS has no built-in export, so the export is that normalized JSON plus the versioned definitions (D-40). On Windows Git Bash, prefix `docker compose run ... pytest -c metabase/pytest.ini ...` commands that carry container paths with `MSYS_NO_PATHCONV=1`. The admin password is only applied on the first start of a volume: to change it later, change it in Metabase or recreate the volume.
+
 ## Layout
 
 ```
@@ -243,6 +269,7 @@ airflow/               Airflow image, DAG marketplace_pipeline in airflow/dags (
 quality/               quality stage (rules, Parquet writer, report) and its tests; mounted into Airflow
 dw/                    star schema DDL, loaders, validation, OLAP cube SQL (sql/cube.sql) and tests; mounted into Airflow
 security/              roles and masked-view SQL (sql/), backup, restore, retention and their tests (profile `security`)
+metabase/              Metabase provisioning (provision.py), dashboard definitions (dashboard/), export (export/) and tests
 data/csv/              generated CSV sources
-docs/                  design decisions log, security and data classification (security.md), models (and later the report)
+docs/                  design decisions log, security and data classification (security.md), models, decision sheet (decision-sheet.md) (and later the report)
 ```
