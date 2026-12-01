@@ -475,6 +475,69 @@ services:
       retries: 30
       start_period: 60s
 
+  # One-shot, part of `up`: provisions Metabase through its REST API (docs/decisions.md, D-37 onward).
+  # Creates the admin user on first start (or logs in later), registers the warehouse `dw` as the
+  # read-only role `bi_lector` (never the owner), triggers a schema sync and creates or updates the
+  # questions and the dashboard from ./metabase/dashboard. Idempotent: re-running changes nothing.
+  # It does not need the warehouse to be loaded yet: the cards read their data when they are opened.
+  #   docker compose run --rm metabase-init                     # re-apply the definitions by hand
+  #   docker compose run --rm metabase-export                   # dump the live dashboard to metabase/export/
+  #   docker compose run --rm metabase-tests                    # unit + integration tests (profile `metabase`)
+  # ./metabase is mounted, so editing a SQL file or a definition needs no rebuild.
+  metabase-init:
+    build: ./metabase
+    image: ecommerce-metabase-tools:latest
+    container_name: metabase-init
+    restart: "no"
+    depends_on:
+      metabase:
+        condition: service_healthy
+      # Creates the role `bi_lector` that the `dw` connection uses (D-30).
+      security-init:
+        condition: service_completed_successfully
+    environment: &metabase-env
+      MB_URL: http://metabase:3000
+      MB_ADMIN_EMAIL: ${MB_ADMIN_EMAIL:-admin@marketplace.local}
+      MB_ADMIN_PASSWORD: ${MB_ADMIN_PASSWORD:-Marketplace2026!}
+      MB_ADMIN_FIRST_NAME: ${MB_ADMIN_FIRST_NAME:-Admin}
+      MB_ADMIN_LAST_NAME: ${MB_ADMIN_LAST_NAME:-Marketplace}
+      # The `dw` connection of Metabase and the direct checks of the tests use the read-only role.
+      DW_HOST: postgres
+      DW_PORT: 5432
+      DW_DB_NAME: dw
+      BI_DB_USER: bi_lector
+      BI_DB_PASSWORD: ${BI_DB_PASSWORD:-bi_lector_dev}
+    volumes:
+      - ./metabase:/app/metabase
+
+  metabase-export:
+    build: ./metabase
+    image: ecommerce-metabase-tools:latest
+    container_name: metabase-export
+    profiles: ["metabase"]
+    restart: "no"
+    depends_on:
+      metabase-init:
+        condition: service_completed_successfully
+    entrypoint: ["python", "-m", "metabase.export"]  # arguments after the service name are passed on
+    environment: *metabase-env
+    volumes:
+      - ./metabase:/app/metabase
+
+  metabase-tests:
+    build: ./metabase
+    image: ecommerce-metabase-tools:latest
+    container_name: metabase-tests
+    profiles: ["metabase"]
+    restart: "no"
+    depends_on:
+      metabase-init:
+        condition: service_completed_successfully
+    command: ["pytest", "-c", "metabase/pytest.ini", "-q", "metabase/tests"]
+    environment: *metabase-env
+    volumes:
+      - ./metabase:/app/metabase
+
   # One-shot: loads the seeded datasets into PostgreSQL, MongoDB and ./data/csv.
   # Also runs the tests: docker compose run --rm generators pytest -q
   generators:
