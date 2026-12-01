@@ -70,6 +70,12 @@ class FakeApi:
     def update_parameter_context(self, payload):
         self.calls.append(("update_context", payload))
 
+    def stop_process_group(self, group_id):
+        self.calls.append(("stop", group_id))
+
+    def disable_controller_services(self, group_id):
+        self.calls.append(("disable_services", group_id))
+
     def enable_controller_services(self, group_id):
         self.calls.append(("enable_services", group_id))
 
@@ -95,6 +101,21 @@ def test_parameter_values_maps_env_to_nifi_parameters():
     assert values["minio.bucket"] == "datalake"
     assert values["kafka.bootstrap"] == "kafka:9092"
     assert values["kafka.topic"] == "clickstream"
+
+
+def test_least_privilege_credentials_win_over_the_owner_credentials():
+    env = {**ENV, "NIFI_DB_USER": "nifi_ingest", "NIFI_DB_PASSWORD": "ingest-secret",
+           "NIFI_MONGO_USER": "mongo_lector", "NIFI_MONGO_PASSWORD": "reader-secret"}
+    values = parameter_values(env)
+    assert values["postgres.user"] == "nifi_ingest"
+    assert values["postgres.password"] == "ingest-secret"
+    assert values["mongo.user"] == "mongo_lector"
+    assert values["mongo.password"] == "reader-secret"
+
+
+def test_owner_credentials_are_the_fallback_when_no_ingest_role_is_configured():
+    values = parameter_values(ENV)
+    assert (values["postgres.user"], values["mongo.user"]) == ("marketplace", "mongo")
 
 
 def test_parameter_values_fails_clearly_when_a_secret_is_missing():
@@ -171,6 +192,25 @@ def test_deploy_repairs_a_half_deployed_group_missing_secrets():
     assert result == "already-deployed"
     assert "upload" not in api.names()
     assert "update_context" in api.names()
+
+
+def test_deploy_reconciles_a_changed_username_on_an_existing_deployment():
+    """Switching NiFi to the ingest role on a stack deployed with the owner role."""
+    api = FakeApi(existing_group="existing-id", context=fill_all(context_entity()))
+    deploy(api, {**ENV, "NIFI_DB_USER": "nifi_ingest", "NIFI_DB_PASSWORD": "ingest-secret"}, "flow.json")
+    update = [call for call in api.calls if call[0] == "update_context"]
+    assert len(update) == 1
+    # NiFi refuses to change a parameter that a running processor or enabled service uses
+    assert api.names() == ["find", "get_context", "stop", "disable_services", "update_context", "enable_services", "start"]
+    by_name = {p["parameter"]["name"]: p["parameter"]["value"] for p in update[0][1]["component"]["parameters"]}
+    assert by_name["postgres.user"] == "nifi_ingest"
+    assert by_name["postgres.password"] == "ingest-secret"
+
+
+def test_deploy_leaves_an_up_to_date_deployment_untouched():
+    api = FakeApi(existing_group="existing-id", context=fill_all(context_entity()))
+    deploy(api, ENV, "flow.json")
+    assert "update_context" not in api.names()
 
 
 def test_deploy_twice_never_uploads_twice():
