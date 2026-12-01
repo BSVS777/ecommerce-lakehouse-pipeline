@@ -41,6 +41,7 @@ Dates use the dd/mm/yyyy format in this document.
 | D-33 | 30/11/2026 | Backup and restore with SHA-256 manifest, verified before restoring, into scratch targets |
 | D-34 | 30/11/2026 | Retention periods enforced by a command, dry run by default |
 | D-35 | 30/11/2026 | Security image built on `postgres:16`; `up` builds it |
+| D-36 | 30/11/2026 | Backups run on demand, not on a schedule (for now) |
 
 ## D-01 Environment template named `env.example`
 - **Decision:** the credentials template is `env.example` instead of the usual `.env.example`.
@@ -263,3 +264,8 @@ Dates use the dd/mm/yyyy format in this document.
 - **Cost:** `docker compose up -d --build` now also builds this image (about 40 s the first time) because `security-init` is part of `up`; the others are opt-in (profile `security`).
 - **Alternative rejected:** `python:3.12-slim` plus the PostgreSQL apt repository (extra network dependency and key handling for the same result).
 
+## D-36 Backups run on demand, not on a schedule (for now)
+- **Current state:** `docker compose run --rm backup` is run by hand; no Airflow task or cron creates backups. Restore and retention are also manual commands.
+- **Why:** the defense shows backup, restore and the checksum check step by step, and the data is regenerated from seeded sources, so an unscheduled backup loses nothing that cannot be rebuilt.
+- **Open:** a weekly backup task (Airflow) is a small, reversible addition if the team decides so. Until then, the 30-day backup retention (D-34) only deletes what was created by hand, and the latest backup is always kept.
+- **Metabase (T8):** the plan is to connect Metabase to `dw` with the read-only role `bi_lector`, not with the `dw` owner.
