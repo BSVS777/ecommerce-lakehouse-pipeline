@@ -310,8 +310,8 @@ services:
   # sources are loaded, and it is idempotent (re-run: `docker compose up -d` or
   # `docker compose run --rm security-init`). The rest is opt-in (profile `security`):
   #   docker compose run --rm backup                            # PostgreSQL + MongoDB -> MinIO backups/ with SHA-256 manifest
-  #   docker compose run --rm restore                           # verify checksums, restore into scratch targets, compare counts
-  #   docker compose run --rm retention [--apply]               # retention policy (dry-run unless --apply)
+  #   docker compose run --rm restore [--backup-id ID]          # verify checksums, restore into scratch targets, compare counts
+  #   docker compose run --rm retention [--apply] [--today D]   # retention policy (dry-run unless --apply)
   #   docker compose run --rm security-tests                    # unit + integration tests
   # ./security is mounted, so editing the SQL or the commands needs no rebuild.
   security-init:
@@ -356,7 +356,7 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
-    command: ["python", "-m", "security.backup"]
+    entrypoint: ["python", "-m", "security.backup"]  # arguments after the service name are passed on
     environment: *security-env
     volumes:
       - ./security:/app/security
@@ -372,7 +372,7 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
-    command: ["python", "-m", "security.restore"]
+    entrypoint: ["python", "-m", "security.restore"]  # arguments after the service name are passed on
     environment: *security-env
     volumes:
       - ./security:/app/security
@@ -386,7 +386,7 @@ services:
     depends_on:
       minio-init:
         condition: service_completed_successfully
-    command: ["python", "-m", "security.retention"]
+    entrypoint: ["python", "-m", "security.retention"]  # arguments after the service name are passed on
     environment: *security-env
     volumes:
       - ./security:/app/security
