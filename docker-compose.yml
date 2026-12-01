@@ -242,6 +242,8 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+      # Secret of the HMAC-SHA256 that pseudonymizes buyer identifiers in curated (D-32).
+      PSEUDONYM_KEY: ${PSEUDONYM_KEY:-dev-only-pseudonym-key-change-me}
     volumes:
       - ./quality:/app/quality
 
@@ -433,6 +435,8 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+      # The DAG task run_quality calls quality.run, which needs the pseudonymization key (D-32).
+      PSEUDONYM_KEY: ${PSEUDONYM_KEY:-dev-only-pseudonym-key-change-me}
     ports:
       - "8081:8080"
     volumes:

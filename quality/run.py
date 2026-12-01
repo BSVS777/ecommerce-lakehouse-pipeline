@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from datetime import datetime, timezone
 
-from . import lake
+from . import lake, pseudonym
 from .engine import Context, partition_dates, process_entity
 from .entities import ENTITIES
 from .registry import CORRECT, FLAG, REGISTRY
@@ -69,6 +70,7 @@ def run(s3=None, run_date: str | None = None, entities: list[str] | None = None)
     if unknown:
         raise ValueError(f"unknown entity {unknown}; choose from {list(ENTITIES)}")
     selected = [e for e in ENTITIES if entities is None or e in entities]  # dependency order
+    key = pseudonym.get_key(os.environ)  # fail before writing anything when the key is missing
 
     ctx = Context(loader=lambda name: lake.read_curated(s3, name))
     stats = {}
@@ -81,9 +83,10 @@ def run(s3=None, run_date: str | None = None, entities: list[str] | None = None)
                              "rules": {}}
             continue
         result = process_entity(raw, entity, ctx)
-        ctx.curated[entity] = result.curated
-        files = _write_curated(s3, entity, result.curated, ctx)
-        _write_rejected(s3, entity, result.rejected, run_date)
+        ctx.curated[entity] = result.curated  # original values: later rules depend on them
+        # Buyer identifiers are pseudonymized only on the way out (D-32).
+        files = _write_curated(s3, entity, pseudonym.apply(result.curated, entity, key), ctx)
+        _write_rejected(s3, entity, pseudonym.apply(result.rejected, entity, key), run_date)
         stats[entity] = {
             "status": "ok",
             "raw_objects": objects,
