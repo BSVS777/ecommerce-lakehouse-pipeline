@@ -37,6 +37,15 @@ OPTIONAL_ENV = {
     "kafka.bootstrap": "KAFKA_BOOTSTRAP",
     "kafka.topic": "CLICKSTREAM_TOPIC",
 }
+# parameter name -> environment variable with a least-privilege credential (docs/security.md,
+# D-31). When set it wins over the owner credential below, so NiFi runs with the SELECT-only
+# PostgreSQL role and the read-only MongoDB user instead of the owners.
+PREFERRED_ENV = {
+    "postgres.user": "NIFI_DB_USER",
+    "postgres.password": "NIFI_DB_PASSWORD",
+    "mongo.user": "NIFI_MONGO_USER",
+    "mongo.password": "NIFI_MONGO_PASSWORD",
+}
 # parameter name -> environment variable that must be present (credentials)
 REQUIRED_ENV = {
     "postgres.user": "MARKETPLACE_DB_USER",
@@ -52,9 +61,10 @@ def parameter_values(env: Mapping[str, str]) -> dict[str, str]:
     """Value for every parameter of the context, resolved from the environment."""
     values = {name: env.get(var) or DEFAULTS[name] for name, var in OPTIONAL_ENV.items()}
     for name, var in REQUIRED_ENV.items():
-        if not env.get(var):
+        preferred = env.get(PREFERRED_ENV.get(name, ""))
+        if not preferred and not env.get(var):
             raise KeyError(f"environment variable {var} is required (parameter {name})")
-        values[name] = env[var]
+        values[name] = preferred or env[var]
     return values
 
 
@@ -80,6 +90,19 @@ def build_parameter_context_update(context: dict, values: Mapping[str, str]) -> 
 
 def has_unset_parameters(context: dict) -> bool:
     return any(entry["parameter"].get("value") is None for entry in context["component"]["parameters"])
+
+
+def has_stale_parameters(context: dict, values: Mapping[str, str]) -> bool:
+    """A visible (non-sensitive) parameter whose value differs from the environment, for example
+    the database user after switching to the ingest role. Sensitive values cannot be read back
+    from NiFi, so a changed password alone is not detected: change the user or redeploy."""
+    return any(
+        not entry["parameter"].get("sensitive")
+        and entry["parameter"]["name"] in values
+        and entry["parameter"].get("value") is not None
+        and entry["parameter"]["value"] != values[entry["parameter"]["name"]]
+        for entry in context["component"]["parameters"]
+    )
 
 
 def wait_for_nifi(
@@ -109,7 +132,13 @@ def deploy(api, env: Mapping[str, str], flow_file: str, log: Callable[[str], Non
         log(f"process group '{GROUP_NAME}' already exists ({group_id}): not uploading again")
 
     context = api.get_parameter_context(group_id)
-    if outcome == "deployed" or has_unset_parameters(context):
+    if outcome == "deployed" or has_unset_parameters(context) or has_stale_parameters(context, values):
+        if outcome != "deployed":
+            # NiFi rejects a parameter change while a running processor or an enabled
+            # controller service references it, so quiesce the group first.
+            log("stopping the flow to change parameter values")
+            api.stop_process_group(group_id)
+            api.disable_controller_services(group_id)
         log("setting parameter context values from the environment")
         api.update_parameter_context(build_parameter_context_update(context, values))
 
@@ -188,6 +217,34 @@ class NifiApi:
         self.call("DELETE", path)
         if state.get("failureReason"):
             raise RuntimeError(f"parameter update failed: {state['failureReason']}")
+
+    def stop_process_group(self, group_id: str) -> None:
+        self.call(
+            "PUT",
+            f"/flow/process-groups/{group_id}",
+            json={"id": group_id, "state": "STOPPED", "disconnectedNodeAcknowledged": False},
+        )
+        self.poll(
+            lambda: self.call("GET", f"/process-groups/{group_id}"),
+            lambda group: group["runningCount"] == 0,
+            "processors to stop",
+        )
+
+    def disable_controller_services(self, group_id: str) -> None:
+        self.call(
+            "PUT",
+            f"/flow/process-groups/{group_id}/controller-services",
+            json={"id": group_id, "state": "DISABLED", "disconnectedNodeAcknowledged": False},
+        )
+        self.poll(
+            lambda: self.call(
+                "GET",
+                f"/flow/process-groups/{group_id}/controller-services"
+                "?includeAncestorGroups=false&includeDescendantGroups=true",
+            )["controllerServices"],
+            lambda items: all(s["component"]["state"] == "DISABLED" for s in items),
+            "controller services to disable",
+        )
 
     def enable_controller_services(self, group_id: str) -> None:
         self.call(

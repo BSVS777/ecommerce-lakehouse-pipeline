@@ -181,9 +181,18 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
+      # Creates the least-privilege roles NiFi connects with (D-31).
+      security-init:
+        condition: service_completed_successfully
     environment: &nifi-tools-env
       NIFI_URL: http://nifi:8080
       FLOW_FILE: /flows/ingest-to-raw.json
+      # NiFi extracts with a SELECT-only PostgreSQL role and a read-only MongoDB user,
+      # not with the owners below (those stay as the fallback when these are unset).
+      NIFI_DB_USER: nifi_ingest
+      NIFI_DB_PASSWORD: ${NIFI_DB_PASSWORD:-nifi_ingest_dev}
+      NIFI_MONGO_USER: mongo_lector
+      NIFI_MONGO_PASSWORD: ${MONGO_READER_PASSWORD:-mongo_lector_dev}
       MARKETPLACE_DB_USER: ${MARKETPLACE_DB_USER:-marketplace}
       MARKETPLACE_DB_PASSWORD: ${MARKETPLACE_DB_PASSWORD:-marketplace_dev}
       MONGO_USER: ${MONGO_USER:-mongo}
