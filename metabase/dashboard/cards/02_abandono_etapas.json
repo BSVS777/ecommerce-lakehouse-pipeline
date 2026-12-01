@@ -1,0 +1,15 @@
+{
+  "key": "abandono_etapas",
+  "name": "Abandono entre etapas del embudo (%)",
+  "description": "Pregunta 1. Porcentaje que continúa y que abandona entre etapas consecutivas; la barra más grande de 'Abandonan' es donde se cae el embudo. Razón de sumas sobre dw.fact_actividad_producto.",
+  "question": 1,
+  "display": "bar",
+  "variables": ["categoria", "canal", "mes"],
+  "visualization_settings": {
+    "graph.dimensions": ["Transición"],
+    "graph.metrics": ["Continúan (%)", "Abandonan (%)"],
+    "stackable.stack_type": "stacked",
+    "graph.y_axis.title_text": "% de la etapa anterior",
+    "graph.x_axis.title_text": "Transición"
+  }
+}

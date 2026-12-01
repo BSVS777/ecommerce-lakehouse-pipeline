@@ -1,0 +1,13 @@
+{
+  "key": "vendedores_lentos",
+  "name": "Vendedores más lentos para despachar",
+  "description": "Pregunta 3. Los 10 vendedores con mayor promedio de horas entre el pedido y el despacho (mínimo 10 pedidos despachados). Fuente: dw.mv_despachos_mes (vista materializada, se refresca con el DAG).",
+  "question": 3,
+  "display": "row",
+  "variables": ["mes", "mensajeria"],
+  "visualization_settings": {
+    "graph.dimensions": ["Vendedor"],
+    "graph.metrics": ["Horas promedio hasta despacho"],
+    "graph.x_axis.title_text": "Horas promedio hasta despacho"
+  }
+}

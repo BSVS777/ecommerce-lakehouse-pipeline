@@ -1,0 +1,13 @@
+{
+  "key": "conversion_canal",
+  "name": "Conversión por canal y etapa (%)",
+  "description": "Pregunta 1. Tasa de paso entre etapas para cada canal (web, app). Fuente: dw.v_cubo_embudo_cube (CUBE canal x categoría), nivel canal_categoria; las tasas son razón de sumas.",
+  "question": 1,
+  "display": "bar",
+  "variables": ["categoria"],
+  "visualization_settings": {
+    "graph.dimensions": ["Canal"],
+    "graph.metrics": ["Visita → carrito (%)", "Carrito → checkout (%)", "Checkout → compra (%)"],
+    "graph.y_axis.title_text": "%"
+  }
+}

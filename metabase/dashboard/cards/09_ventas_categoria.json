@@ -1,0 +1,13 @@
+{
+  "key": "ventas_categoria",
+  "name": "Ventas por categoría (colones)",
+  "description": "Contexto. Monto vendido por categoría. Fuente: dw.v_cubo_ventas_rollup (ROLLUP), nivel mes x categoría.",
+  "question": null,
+  "display": "row",
+  "variables": ["categoria", "mes"],
+  "visualization_settings": {
+    "graph.dimensions": ["Categoría"],
+    "graph.metrics": ["Monto vendido (₡)"],
+    "graph.x_axis.title_text": "Colones"
+  }
+}

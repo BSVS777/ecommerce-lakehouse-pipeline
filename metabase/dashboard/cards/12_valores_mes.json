@@ -1,0 +1,8 @@
+{
+  "key": "valores_mes",
+  "name": "Valores del filtro Mes",
+  "description": "Lista que alimenta el desplegable del filtro Mes (dw.dim_tiempo).",
+  "role": "values",
+  "value_column": "mes",
+  "display": "table"
+}

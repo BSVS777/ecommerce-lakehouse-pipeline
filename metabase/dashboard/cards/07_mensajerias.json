@@ -1,0 +1,13 @@
+{
+  "key": "mensajerias",
+  "name": "Tiempos de despacho y entrega por mensajería",
+  "description": "Pregunta 3. Horas promedio hasta el despacho y hasta la entrega por mensajería, con los pedidos despachados. Fuente: dw.mv_despachos_mes.",
+  "question": 3,
+  "display": "bar",
+  "variables": ["mes", "mensajeria"],
+  "visualization_settings": {
+    "graph.dimensions": ["Mensajería"],
+    "graph.metrics": ["Horas promedio hasta despacho", "Horas promedio hasta entrega"],
+    "graph.y_axis.title_text": "Horas"
+  }
+}

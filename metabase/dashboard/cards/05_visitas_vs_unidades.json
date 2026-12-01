@@ -1,0 +1,14 @@
+{
+  "key": "visitas_vs_unidades",
+  "name": "Visitas contra unidades vendidas por producto",
+  "description": "Pregunta 2. Cada punto es un producto; los puntos con muchas visitas y pocas unidades son los candidatos a revisar (precio, ficha, stock). Fuente: dw.fact_actividad_producto.",
+  "question": 2,
+  "display": "scatter",
+  "variables": ["categoria", "canal", "mes"],
+  "visualization_settings": {
+    "graph.dimensions": ["Visitas"],
+    "graph.metrics": ["Unidades vendidas"],
+    "graph.x_axis.title_text": "Visitas",
+    "graph.y_axis.title_text": "Unidades vendidas"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "key": "productos_visitas_sin_ventas",
+  "name": "Productos muy visitados con pocas ventas",
+  "description": "Pregunta 2. Los 15 productos del cuartil superior de visitas con menos unidades vendidas por 100 visitas. Fuente: dw.fact_actividad_producto + dw.dim_producto.",
+  "question": 2,
+  "display": "table",
+  "variables": ["categoria", "canal", "mes"],
+  "visualization_settings": {
+    "table.column_formatting": [
+      {
+        "columns": ["Unidades por 100 visitas"],
+        "type": "range",
+        "colors": ["#ED6E6E", "#FFFFFF"],
+        "min_type": null,
+        "max_type": null,
+        "min_value": 0,
+        "max_value": 10,
+        "operator": "=",
+        "id": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "key": "valores_mensajeria",
+  "name": "Valores del filtro Mensajería",
+  "description": "Lista que alimenta el desplegable del filtro Mensajería (dw.dim_mensajeria).",
+  "role": "values",
+  "value_column": "mensajeria",
+  "display": "table"
+}

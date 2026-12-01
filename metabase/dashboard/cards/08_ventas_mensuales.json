@@ -1,0 +1,14 @@
+{
+  "key": "ventas_mensuales",
+  "name": "Ventas mensuales (colones)",
+  "description": "Contexto. Monto vendido por mes. Fuente: dw.v_cubo_ventas_rollup (ROLLUP año > mes > día x categoría), nivel mes. El último mes puede estar incompleto.",
+  "question": null,
+  "display": "line",
+  "variables": ["categoria", "mes"],
+  "visualization_settings": {
+    "graph.dimensions": ["Mes"],
+    "graph.metrics": ["Monto vendido (₡)"],
+    "graph.y_axis.title_text": "Colones",
+    "graph.x_axis.title_text": "Mes"
+  }
+}

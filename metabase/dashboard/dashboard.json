@@ -1,0 +1,36 @@
+{
+  "name": "Marketplace: decisiones comerciales",
+  "description": "Embudo de conversión, productos con muchas visitas y pocas ventas, y vendedores lentos para despachar. Datos sintéticos (semilla 417230865) del caso marketplace, Grupo 12.",
+  "collection": "Marketplace Grupo 12",
+  "parameters": [
+    {"id": "categoria", "name": "Categoría", "type": "string/=", "values_from": "valores_categoria"},
+    {"id": "canal", "name": "Canal", "type": "string/=", "values_from": "valores_canal"},
+    {"id": "mes", "name": "Mes (AAAA-MM)", "type": "string/=", "values_from": "valores_mes"},
+    {"id": "mensajeria", "name": "Mensajería", "type": "string/=", "values_from": "valores_mensajeria"}
+  ],
+  "layout": [
+    {"type": "text", "row": 0, "col": 0, "size_x": 24, "size_y": 2,
+     "text": "**Datos sintéticos** generados con semilla (caso marketplace, Grupo 12). Filtros: *Categoría*, *Canal* y *Mes* actúan sobre el embudo y los productos; *Mes* y *Mensajería* sobre los despachos. Cada gráfico indica su fuente (vista del cubo OLAP o tabla de hechos) en su descripción. \"Pedidos despachados\" cuenta pedidos con envío, no pedidos realizados."},
+
+    {"type": "text", "row": 2, "col": 0, "size_x": 24, "size_y": 1,
+     "text": "## 1. ¿Dónde se cae el embudo de conversión?"},
+    {"type": "card", "card": "embudo", "row": 3, "col": 0, "size_x": 8, "size_y": 7},
+    {"type": "card", "card": "abandono_etapas", "row": 3, "col": 8, "size_x": 8, "size_y": 7},
+    {"type": "card", "card": "conversion_canal", "row": 3, "col": 16, "size_x": 8, "size_y": 7},
+
+    {"type": "text", "row": 10, "col": 0, "size_x": 24, "size_y": 1,
+     "text": "## 2. ¿Qué productos tienen muchas visitas y pocas ventas?"},
+    {"type": "card", "card": "productos_visitas_sin_ventas", "row": 11, "col": 0, "size_x": 14, "size_y": 8},
+    {"type": "card", "card": "visitas_vs_unidades", "row": 11, "col": 14, "size_x": 10, "size_y": 8},
+
+    {"type": "text", "row": 19, "col": 0, "size_x": 24, "size_y": 1,
+     "text": "## 3. ¿Qué vendedores despachan lento?"},
+    {"type": "card", "card": "vendedores_lentos", "row": 20, "col": 0, "size_x": 12, "size_y": 8},
+    {"type": "card", "card": "mensajerias", "row": 20, "col": 12, "size_x": 12, "size_y": 8},
+
+    {"type": "text", "row": 28, "col": 0, "size_x": 24, "size_y": 1,
+     "text": "## Contexto: ventas"},
+    {"type": "card", "card": "ventas_mensuales", "row": 29, "col": 0, "size_x": 12, "size_y": 7},
+    {"type": "card", "card": "ventas_categoria", "row": 29, "col": 12, "size_x": 12, "size_y": 7}
+  ]
+}

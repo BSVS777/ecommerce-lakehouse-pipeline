@@ -1,0 +1,12 @@
+{
+  "key": "embudo",
+  "name": "Embudo de conversión",
+  "description": "Pregunta 1. Eventos por etapa del embudo (visita, carrito, checkout, compra). Fuente: dw.fact_actividad_producto. Los eventos son aditivos, por lo que cualquier combinación de filtros es exacta.",
+  "question": 1,
+  "display": "funnel",
+  "variables": ["categoria", "canal", "mes"],
+  "visualization_settings": {
+    "funnel.metric": "eventos",
+    "funnel.dimension": "etapa"
+  }
+}

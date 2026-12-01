@@ -1,0 +1,8 @@
+{
+  "key": "valores_canal",
+  "name": "Valores del filtro Canal",
+  "description": "Lista que alimenta el desplegable del filtro Canal (dw.dim_canal).",
+  "role": "values",
+  "value_column": "canal",
+  "display": "table"
+}

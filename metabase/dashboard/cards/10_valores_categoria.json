@@ -1,0 +1,8 @@
+{
+  "key": "valores_categoria",
+  "name": "Valores del filtro Categoría",
+  "description": "Lista que alimenta el desplegable del filtro Categoría (dw.dim_producto).",
+  "role": "values",
+  "value_column": "categoria",
+  "display": "table"
+}
