@@ -50,3 +50,16 @@ def test_throughput_samples_use_items_per_second():
     assert stats.throughput(items=1000, seconds=0.5) == 2000
     with pytest.raises(ValueError):
         stats.throughput(items=1, seconds=0)
+
+
+def test_timed_repetitions_runs_prepare_before_every_run_outside_the_timing():
+    order = []
+
+    def prepare():
+        order.append("prepare")
+
+    def work():
+        order.append("work")
+
+    stats.timed_repetitions(work, repetitions=2, warmup=1, prepare=prepare)
+    assert order == ["prepare", "work"] * 3

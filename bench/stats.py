@@ -32,12 +32,18 @@ def summarize(samples: Sequence[float]) -> dict:
     }
 
 
-def timed_repetitions(work: Callable[[], object], repetitions: int, warmup: int) -> list[float]:
-    """Run `work` `warmup` times (discarded) and then `repetitions` times; return the durations in ms."""
+def timed_repetitions(work: Callable[[], object], repetitions: int, warmup: int,
+                      prepare: Callable[[], object] | None = None) -> list[float]:
+    """Run `work` `warmup` times (discarded) and then `repetitions` times; return the durations in ms.
+    `prepare` runs before every run and is not timed (for example to empty a table)."""
     for _ in range(warmup):
+        if prepare:
+            prepare()
         work()
     durations = []
     for _ in range(repetitions):
+        if prepare:
+            prepare()
         start = time.perf_counter()
         work()
         durations.append((time.perf_counter() - start) * 1000)
