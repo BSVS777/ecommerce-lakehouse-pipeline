@@ -538,6 +538,72 @@ services:
     volumes:
       - ./metabase:/app/metabase
 
+  # Benchmarks and the weighted DBMS selection matrix (docs/dbms-selection.md, decisions D-42 onward).
+  # Opt-in (profile `bench`), never part of `up`:
+  #   docker compose run --rm bench                             # full run, rewrites docs/benchmarks/results.{json,csv,md}
+  #   docker compose run --rm bench python -m bench.run --only pg_mongo --no-write
+  #   docker compose run --rm bench python -m bench.matrix --write   # re-render the matrix tables in docs/dbms-selection.md
+  #   docker compose run --rm bench-tests                       # unit + integration tests (tiny sizes, checks the cleanup)
+  # The harness only touches its own objects: database `bench` (PostgreSQL and MongoDB), topic
+  # `bench-events` and the prefix `bench/` of the lake bucket, and removes them when it ends.
+  # ./bench and ./docs are mounted, so editing code or the matrix needs no rebuild and the results land in the repository.
+  bench:
+    build: ./bench
+    image: ecommerce-bench:latest
+    container_name: bench
+    profiles: ["bench"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    environment: &bench-env
+      PG_HOST: postgres
+      PG_ADMIN_USER: ${POSTGRES_USER:-postgres}
+      PG_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+      MONGO_HOST: mongo
+      MONGO_USER: ${MONGO_USER:-mongo}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-mongo_dev}
+      KAFKA_BOOTSTRAP: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev}
+      # Not visible from inside a container: the server versions of Kafka and MinIO are the image
+      # tags above (keep them in step) and the host OS is given by whoever runs the benchmark.
+      BENCH_KAFKA_VERSION: "3.8.1"
+      BENCH_MINIO_VERSION: "2025.4.22"
+      BENCH_HOST_OS: ${BENCH_HOST_OS:-unknown}
+      SEED: ${SEED:-}
+    volumes:
+      - ./bench:/app/bench
+      - ./docs:/app/docs
+
+  bench-tests:
+    build: ./bench
+    image: ecommerce-bench:latest
+    container_name: bench-tests
+    profiles: ["bench"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    command: ["pytest", "-c", "bench/pytest.ini", "-q", "bench/tests"]
+    environment: *bench-env
+    volumes:
+      - ./bench:/app/bench
+      - ./docs:/app/docs
+
   # One-shot: loads the seeded datasets into PostgreSQL, MongoDB and ./data/csv.
   # Also runs the tests: docker compose run --rm generators pytest -q
   generators:
