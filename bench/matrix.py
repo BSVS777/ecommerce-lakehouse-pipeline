@@ -56,6 +56,57 @@ def winner(role: dict) -> str:
     return ranked[0][0]
 
 
+BANDS = ((1.0, 5), (1.5, 4), (3.0, 3), (10.0, 2))  # ratio to the best measured engine -> score; slower -> 1
+
+
+def ratio_score(ratio: float) -> int:
+    """Score of an engine that is `ratio` times worse than the best measured one (1.0 = the best)."""
+    for limit, score in BANDS:
+        if ratio <= limit + 1e-9:
+            return score
+    return 1
+
+
+def performance_scores(role: dict, results: dict) -> dict[str, int]:
+    """Performance score of every measured option, computed from the results (never typed by hand): for each
+    workload of `performance_workloads` the best median scores 5, up to 1.5x worse 4, up to 3x 3, up to 10x 2,
+    worse 1; the score is the mean over the workloads, rounded half up."""
+    measured = [o for o in role["options"] if o.get("measured")]
+    per_option: dict[str, list[int]] = {o["id"]: [] for o in measured}
+    for workload in role.get("performance_workloads", []):
+        found = {}
+        for option in measured:
+            try:
+                found[option["id"]] = report.find(results, workload, option.get("engine", option["id"]))
+            except KeyError:
+                continue
+        if not found:
+            continue
+        higher = next(iter(found.values()))["better"] == "higher"
+        medians = {oid: rec["median"] for oid, rec in found.items()}
+        best = max(medians.values()) if higher else min(medians.values())
+        for oid, median in medians.items():
+            per_option[oid].append(ratio_score(best / median if higher else median / best))
+    missing = [oid for oid, scores in per_option.items() if not scores]
+    if missing:
+        raise KeyError(f"no results for {missing} in the performance workloads of role {role.get('id')}")
+    return {oid: int(sum(scores) / len(scores) + 0.5) for oid, scores in per_option.items()}
+
+
+def sensitivity(role: dict) -> dict[str, str]:
+    """Winner of the role when the weight of one criterion is doubled (weights renormalized to 100)."""
+    outcome = {}
+    for criterion in role["weights"]:
+        weights = dict(role["weights"])
+        weights[criterion] *= 2
+        scale = 100 / sum(weights.values())
+        try:
+            outcome[criterion] = winner({**role, "weights": {c: w * scale for c, w in weights.items()}})
+        except ValueError:
+            outcome[criterion] = "tie"
+    return outcome
+
+
 def validate(matrix: dict, results: dict) -> list[str]:
     errors: list[str] = []
     criteria = [c["id"] for c in matrix.get("criteria", [])]
@@ -103,6 +154,17 @@ def validate(matrix: dict, results: dict) -> list[str]:
                 except KeyError as error:
                     errors.append(f"{here}, {criterion}: placeholder does not resolve ({error.args[0]})")
             errors += _measurement_rules(here, option, criteria)
+        if any(o.get("measured") for o in role.get("options", [])):
+            try:
+                expected = performance_scores(role, results)
+            except KeyError as error:
+                errors.append(f"{where}: cannot compute the performance scores ({error.args[0]})")
+            else:
+                for option in role["options"]:
+                    given = option.get("scores", {}).get(PERFORMANCE, [None])[0]
+                    if option.get("measured") and given != expected[option["id"]]:
+                        errors.append(f"{where}, option {option['id']}: the performance score is {given} but the rule "
+                                      f"over the measurements gives {expected[option['id']]}")
         if scores_ok and weights and set(weights) == set(criteria) and len(set(option_ids)) == len(option_ids):
             try:
                 if role.get("chosen") != winner(role):
@@ -151,6 +213,13 @@ def render_role(role: dict, criteria: list[dict], results: dict) -> str:
     lines.append("| **Weighted total (1-5)** | 100% | " + " | ".join(
         f"**{totals_by_option[o['id']]:.2f}**" if o["id"] == best else f"{totals_by_option[o['id']]:.2f}"
         for o in options) + " |")
+    changes = {c: w for c, w in sensitivity(role).items() if w != best}
+    names_by_criterion = {c["id"]: c["name"] for c in criteria}
+    if changes:
+        lines += ["", "Sensitivity: doubling the weight of one criterion (renormalized to 100%) changes the winner when it is "
+                  + "; ".join(f"{names_by_criterion[c]} ({'tie' if w == 'tie' else label[w]})" for c, w in changes.items()) + "."]
+    else:
+        lines += ["", "Sensitivity: doubling the weight of any single criterion (renormalized to 100%) does not change the winner."]
     lines += ["", "Justification of every score:", "", "| Criterion | Option | Score | Why |", "|---|---|---:|---|"]
     for criterion in criteria:
         for option in options:

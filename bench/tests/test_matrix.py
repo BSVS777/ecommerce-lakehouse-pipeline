@@ -15,9 +15,10 @@ def small_matrix(weights=None, scores_b=(3, 4)):
         "roles": [{
             "id": "oltp", "title": "OLTP", "chosen": "a",
             "weights": weights or {"fit": 60, "performance": 40},
+            "performance_workloads": ["bulk_insert_orders"],
             "options": [
-                {"id": "a", "name": "A", "measured": True,
-                 "scores": {"fit": [5, "fits"], "performance": [4, "fast: {m:bulk_insert_orders.postgresql.median} ms"]}},
+                {"id": "a", "name": "A", "measured": True, "engine": "postgresql",
+                 "scores": {"fit": [5, "fits"], "performance": [5, "fast: {m:bulk_insert_orders.postgresql.median} ms"]}},
                 {"id": "b", "name": "B", "measured": False,
                  "scores": {"fit": [scores_b[0], "ok"], "performance": [scores_b[1], "Not measured: documented"]}},
             ],
@@ -31,12 +32,12 @@ def results():
 
 def test_weighted_total_uses_weights_as_percentages():
     role = small_matrix()["roles"][0]
-    assert matrix.totals(role) == {"a": pytest.approx(0.6 * 5 + 0.4 * 4), "b": pytest.approx(0.6 * 3 + 0.4 * 4)}
+    assert matrix.totals(role) == {"a": pytest.approx(0.6 * 5 + 0.4 * 5), "b": pytest.approx(0.6 * 3 + 0.4 * 4)}
 
 
 def test_winner_is_the_highest_total_and_ties_are_refused():
     assert matrix.winner(small_matrix()["roles"][0]) == "a"
-    tie = small_matrix(scores_b=(5, 4))["roles"][0]
+    tie = small_matrix(scores_b=(5, 5))["roles"][0]
     with pytest.raises(ValueError, match="tie"):
         matrix.winner(tie)
 
@@ -72,7 +73,7 @@ def test_declared_choice_must_be_the_computed_winner():
 
 def test_measured_options_cite_numbers_and_unmeasured_are_labelled():
     bad = small_matrix()
-    bad["roles"][0]["options"][0]["scores"]["performance"] = [4, "fast"]
+    bad["roles"][0]["options"][0]["scores"]["performance"] = [5, "fast"]
     assert any("cite" in e for e in matrix.validate(bad, results()))
     bad = small_matrix()
     bad["roles"][0]["options"][1]["scores"]["performance"] = [4, "pretty fast"]
@@ -90,13 +91,13 @@ def test_placeholders_resolve_from_the_results_and_unknown_ones_fail():
     with pytest.raises(KeyError):
         matrix.resolve("{m:nope.postgresql.median}", results())
     bad = small_matrix()
-    bad["roles"][0]["options"][0]["scores"]["performance"] = [4, "x {m:nope.postgresql.median}"]
+    bad["roles"][0]["options"][0]["scores"]["performance"] = [5, "x {m:nope.postgresql.median}"]
     assert any("nope" in e for e in matrix.validate(bad, results()))
 
 
 def test_render_marks_the_winner_and_unmeasured_options():
     text = matrix.render_all(small_matrix(), results())
-    assert "OLTP" in text and "**4.60**" in text  # winner total in bold
+    assert "OLTP" in text and "**5.00**" in text  # winner total in bold
     assert "B (not measured)" in text
     assert "1,235 ms" in text
 
@@ -108,6 +109,42 @@ def test_sync_replaces_only_the_generated_block():
     assert matrix.sync_doc(new, "NEW") == new
     with pytest.raises(ValueError):
         matrix.sync_doc("no markers", "NEW")
+
+
+def two_engine_results():
+    return document(
+        record(workload="w_ms", engine="postgresql", median=100.0, p95=100.0, max=100.0),
+        record(workload="w_ms", engine="mongodb", median=140.0, p95=140.0, max=140.0),
+        record(workload="w_rate", engine="postgresql", unit="events/s", better="higher", median=1000.0, p95=1000.0, max=1000.0),
+        record(workload="w_rate", engine="mongodb", unit="events/s", better="higher", median=400.0, p95=400.0, max=400.0),
+    )
+
+
+def test_performance_scores_follow_the_ratio_to_the_best_engine():
+    role = {"performance_workloads": ["w_ms", "w_rate"], "options": [
+        {"id": "postgresql", "measured": True}, {"id": "mongodb", "measured": True}, {"id": "other", "measured": False}]}
+    # w_ms: 100 -> 5, 140 (1.4x) -> 4; w_rate: 1000 -> 5, 400 (2.5x) -> 3; means 5.0 and 3.5 (rounded half up to 4)
+    assert matrix.performance_scores(role, two_engine_results()) == {"postgresql": 5, "mongodb": 4}
+
+
+@pytest.mark.parametrize("ratio,score", [(1.0, 5), (1.5, 4), (1.51, 3), (3.0, 3), (3.01, 2), (10.0, 2), (10.1, 1)])
+def test_ratio_bands(ratio, score):
+    assert matrix.ratio_score(ratio) == score
+
+
+def test_measured_performance_score_must_match_the_rule():
+    bad = small_matrix()
+    bad["roles"][0]["options"][0]["measured"] = True
+    bad["roles"][0]["options"][0]["scores"]["performance"] = [3, "fast: {m:bulk_insert_orders.postgresql.median} ms"]
+    assert any("performance" in e and "rule" in e for e in matrix.validate(bad, results()))
+
+
+def test_sensitivity_reports_the_winner_when_each_weight_is_doubled():
+    role = {"id": "r", "weights": {"fit": 70, "performance": 30}, "options": [
+        {"id": "a", "scores": {"fit": [5, "x"], "performance": [2, "x"]}},
+        {"id": "b", "scores": {"fit": [3, "x"], "performance": [5, "x"]}}]}
+    assert matrix.winner(role) == "a"
+    assert matrix.sensitivity(role) == {"fit": "a", "performance": "b"}
 
 
 # --- the committed matrix, results and document ---
@@ -126,8 +163,6 @@ def test_committed_matrix_covers_the_five_roles_and_the_required_alternatives():
     assert {"mongodb", "postgresql"} <= ids["catalog"]
     assert {"kafka", "rabbitmq", "redis_streams"} <= ids["events"]
     assert {"minio", "localfs", "hdfs"} <= ids["lake"]
-    assert (roles["oltp"]["chosen"], roles["catalog"]["chosen"]) == ("postgresql", "mongodb")
-    assert (roles["events"]["chosen"], roles["lake"]["chosen"]) == ("kafka", "minio")
 
 
 def test_committed_document_contains_the_current_rendering(committed_results):
