@@ -2,6 +2,8 @@ import csv
 import io
 import json
 
+import pytest
+
 from bench import report
 from bench.tests.test_schema import document, record
 
@@ -55,3 +57,9 @@ def test_number_formatting_is_consistent():
     assert report.fmt_number(42.46) == "42.5"
     assert report.fmt_number(3.14159) == "3.14"
     assert report.fmt_number(0.0123) == "0.012"
+
+
+def test_lookup_reads_numeric_params_such_as_items():
+    assert report.lookup(doc(), "bulk_insert_orders", "postgresql", "items") == 1000
+    with pytest.raises(KeyError):
+        report.lookup(doc(), "bulk_insert_orders", "postgresql", "no_such_param")

@@ -182,3 +182,14 @@ def test_committed_results_markdown_and_csv_match_the_json(committed_results):
     results_dir = matrix.DOC_PATH.parent / "benchmarks"
     assert (results_dir / "results.csv").read_text(encoding="utf-8") == report.to_csv(committed_results)
     assert (results_dir / "results.md").read_text(encoding="utf-8") == report.to_markdown(committed_results)
+
+
+def test_highlights_are_rendered_with_resolved_figures_and_must_resolve():
+    with_highlights = small_matrix()
+    with_highlights["highlights"] = ["PostgreSQL inserted the orders in {m:bulk_insert_orders.postgresql.median} ms."]
+    assert matrix.validate(with_highlights, results()) == []
+    text = matrix.render_all(with_highlights, results())
+    assert text.index("Key measurements") < text.index("OLTP")
+    assert "- PostgreSQL inserted the orders in 1,235 ms." in text
+    with_highlights["highlights"].append("{m:nope.postgresql.median}")
+    assert any("nope" in e for e in matrix.validate(with_highlights, results()))

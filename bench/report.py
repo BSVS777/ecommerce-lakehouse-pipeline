@@ -36,16 +36,19 @@ def find(doc: dict, workload: str, engine: str) -> dict:
 
 
 def lookup(doc: dict, workload: str, engine: str, field: str) -> float:
-    """A figure of the results. `ops_per_s` = params.items / median (only for workloads measured in ms)."""
+    """A figure of the results: a statistic, a numeric parameter, or `ops_per_s` = params.items / median (ms only)."""
     record = find(doc, workload, engine)
     if field == "ops_per_s":
         items = record["params"].get("items")
         if record["unit"] != "ms" or not items:
             raise KeyError(f"{workload}/{engine} has no ops_per_s (needs unit ms and params.items)")
         return items / (record["median"] / 1000)
-    if field not in FIELDS:
-        raise KeyError(f"unknown field {field!r}")
-    return record[field]
+    if field in FIELDS:
+        return record[field]
+    value = record["params"].get(field)  # numeric parameters of the workload, such as items or object_bytes
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    raise KeyError(f"unknown field {field!r} for {workload}/{engine}")
 
 
 def to_csv(doc: dict) -> str:

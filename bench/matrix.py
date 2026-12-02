@@ -114,6 +114,11 @@ def validate(matrix: dict, results: dict) -> list[str]:
         errors.append("criteria must be non-empty with unique ids")
     if PERFORMANCE not in criteria:
         errors.append(f"criteria must include {PERFORMANCE!r}")
+    for index, text in enumerate(matrix.get("highlights", [])):
+        try:
+            resolve(text, results)
+        except KeyError as error:
+            errors.append(f"highlights[{index}]: placeholder does not resolve ({error.args[0]})")
     role_ids = set()
     for role in matrix.get("roles", []):
         where = f"role {role.get('id')}"
