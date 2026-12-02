@@ -1,0 +1,401 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "generated_at": "2026-12-02T12:06:35Z",
+    "seed": 417230865,
+    "duration_s": 26.6,
+    "config": {
+      "orders": 20000,
+      "products": 5000,
+      "lookups": 300,
+      "updates": 300,
+      "events": 20000,
+      "latency_events": 300,
+      "lake_rows": 200000,
+      "lake_objects": 5,
+      "repetitions": 7,
+      "warmup": 2
+    },
+    "environment": {
+      "host_os": "Windows 11 Pro 10.0.26200",
+      "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+      "python": "3.12.16",
+      "docker_cpus": 24,
+      "docker_memory_gb": 7.2,
+      "versions": {
+        "postgresql": "16.16",
+        "mongodb": "7.0.48",
+        "kafka": "3.8.1",
+        "minio": "2025.4.22"
+      },
+      "clients": {
+        "psycopg2-binary": "2.9.10",
+        "pymongo": "4.10.1",
+        "confluent-kafka": "2.6.0",
+        "boto3": "1.36.3",
+        "pyarrow": "19.0.0"
+      }
+    }
+  },
+  "results": [
+    {
+      "workload": "bulk_insert_orders",
+      "engine": "postgresql",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 327.1441,
+      "median": 342.2198,
+      "p95": 370.8474,
+      "mean": 344.8858,
+      "max": 374.8036,
+      "params": {
+        "items": 20000,
+        "lines": 28967,
+        "batch": 1000,
+        "method": "execute_values, one transaction"
+      }
+    },
+    {
+      "workload": "bulk_insert_orders",
+      "engine": "mongodb",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 141.7334,
+      "median": 147.4108,
+      "p95": 151.9186,
+      "mean": 147.364,
+      "max": 153.3075,
+      "params": {
+        "items": 20000,
+        "lines": 28967,
+        "batch": 1000,
+        "method": "insert_many unordered",
+        "write_concern": "w=1,j=true"
+      }
+    },
+    {
+      "workload": "point_lookup",
+      "engine": "postgresql",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 0.1863,
+      "median": 0.2215,
+      "p95": 0.276,
+      "mean": 0.2281,
+      "max": 0.5039,
+      "params": {
+        "per_repetition": 300,
+        "returns": "order with its lines"
+      }
+    },
+    {
+      "workload": "point_lookup",
+      "engine": "mongodb",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 0.2667,
+      "median": 0.2904,
+      "p95": 0.3598,
+      "mean": 0.2983,
+      "max": 0.5346,
+      "params": {
+        "per_repetition": 300,
+        "returns": "order with its lines"
+      }
+    },
+    {
+      "workload": "aggregation_category_month",
+      "engine": "postgresql",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 13.0651,
+      "median": 13.3039,
+      "p95": 13.8235,
+      "mean": 13.3967,
+      "max": 13.8254,
+      "params": {
+        "orders": 20000,
+        "result_rows": 32,
+        "model": "join of 3 tables"
+      }
+    },
+    {
+      "workload": "aggregation_category_month",
+      "engine": "mongodb",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 19.3524,
+      "median": 19.8114,
+      "p95": 20.1644,
+      "mean": 19.8118,
+      "max": 20.182,
+      "params": {
+        "orders": 20000,
+        "result_rows": 32,
+        "model": "unwind of embedded lines"
+      }
+    },
+    {
+      "workload": "catalog_attr_query",
+      "engine": "postgresql",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 0.2633,
+      "median": 0.2861,
+      "p95": 0.3463,
+      "mean": 0.2965,
+      "max": 0.5807,
+      "params": {
+        "per_repetition": 300,
+        "products": 5000,
+        "result_rows": 133,
+        "uses_index": true,
+        "query": "alimentos {\"organico\": \"no\", \"sin_gluten\": \"si\"}",
+        "index": "GIN jsonb_path_ops + btree(categoria)"
+      }
+    },
+    {
+      "workload": "catalog_attr_query",
+      "engine": "mongodb",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 0.7719,
+      "median": 0.8426,
+      "p95": 1.011,
+      "mean": 0.8607,
+      "max": 1.3884,
+      "params": {
+        "per_repetition": 300,
+        "products": 5000,
+        "result_rows": 133,
+        "uses_index": true,
+        "query": "alimentos {\"organico\": \"no\", \"sin_gluten\": \"si\"}",
+        "index": "wildcard attrs.$** + categoria"
+      }
+    },
+    {
+      "workload": "update_single",
+      "engine": "postgresql",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 1.0185,
+      "median": 1.129,
+      "p95": 1.2719,
+      "mean": 1.148,
+      "max": 2.3063,
+      "params": {
+        "per_repetition": 300,
+        "durability": "autocommit, synchronous_commit on"
+      }
+    },
+    {
+      "workload": "update_single",
+      "engine": "mongodb",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 0.3462,
+      "median": 1.3911,
+      "p95": 2.2587,
+      "mean": 1.2611,
+      "max": 6.394,
+      "params": {
+        "per_repetition": 300,
+        "durability": "w=1,j=true"
+      }
+    },
+    {
+      "workload": "event_ingest",
+      "engine": "kafka",
+      "unit": "events/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 253640.7723,
+      "median": 460526.9036,
+      "p95": 879422.9548,
+      "mean": 500356.5718,
+      "max": 1009494.3957,
+      "params": {
+        "items": 20000,
+        "message_bytes": 215,
+        "acks": "all",
+        "linger_ms": 5,
+        "compression_type": "none",
+        "durability": "acks=all, one broker, flush at the end"
+      }
+    },
+    {
+      "workload": "event_ingest",
+      "engine": "postgresql",
+      "unit": "events/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 84457.1226,
+      "median": 110289.7223,
+      "p95": 116445.0388,
+      "mean": 105646.268,
+      "max": 116769.0442,
+      "params": {
+        "items": 20000,
+        "message_bytes": 215,
+        "durability": "synchronous_commit on, one transaction, primary key"
+      }
+    },
+    {
+      "workload": "event_ingest",
+      "engine": "mongodb",
+      "unit": "events/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 96995.3061,
+      "median": 126853.1767,
+      "p95": 139602.9532,
+      "mean": 119046.1877,
+      "max": 141721.1557,
+      "params": {
+        "items": 20000,
+        "message_bytes": 215,
+        "durability": "w=1,j=true, insert_many unordered"
+      }
+    },
+    {
+      "workload": "kafka_e2e_latency",
+      "engine": "kafka",
+      "unit": "ms",
+      "better": "lower",
+      "sample_kind": "operation",
+      "n": 2100,
+      "warmup": 2,
+      "min": 0.4385,
+      "median": 0.5475,
+      "p95": 0.7333,
+      "mean": 0.5742,
+      "max": 8.9431,
+      "params": {
+        "per_repetition": 300,
+        "linger_ms": 0,
+        "acks": "all",
+        "consumer": "assigned at the end offset, one partition"
+      }
+    },
+    {
+      "workload": "lake_put",
+      "engine": "minio",
+      "unit": "MB/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 122.2445,
+      "median": 157.2982,
+      "p95": 209.2203,
+      "mean": 165.1886,
+      "max": 209.6469,
+      "params": {
+        "objects": 5,
+        "object_bytes": 5790450,
+        "rows_per_object": 200000,
+        "items": 5,
+        "note": "S3 API over HTTP, MinIO on a Docker volume"
+      }
+    },
+    {
+      "workload": "lake_get",
+      "engine": "minio",
+      "unit": "MB/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 174.9298,
+      "median": 810.2413,
+      "p95": 838.7463,
+      "mean": 652.497,
+      "max": 842.0732,
+      "params": {
+        "objects": 5,
+        "object_bytes": 5790450,
+        "rows_per_object": 200000,
+        "items": 5,
+        "note": "S3 API over HTTP, MinIO on a Docker volume"
+      }
+    },
+    {
+      "workload": "lake_put",
+      "engine": "localfs",
+      "unit": "MB/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 1087.6305,
+      "median": 1114.1741,
+      "p95": 1128.5434,
+      "mean": 1111.1604,
+      "max": 1132.123,
+      "params": {
+        "objects": 5,
+        "object_bytes": 5790450,
+        "rows_per_object": 200000,
+        "items": 5,
+        "note": "container filesystem, fsync after each write, reads hit the OS page cache"
+      }
+    },
+    {
+      "workload": "lake_get",
+      "engine": "localfs",
+      "unit": "MB/s",
+      "better": "higher",
+      "sample_kind": "run",
+      "n": 7,
+      "warmup": 2,
+      "min": 31036.4068,
+      "median": 39727.3366,
+      "p95": 43086.2202,
+      "mean": 38237.0586,
+      "max": 43742.2475,
+      "params": {
+        "objects": 5,
+        "object_bytes": 5790450,
+        "rows_per_object": 200000,
+        "items": 5,
+        "note": "container filesystem, fsync after each write, reads hit the OS page cache"
+      }
+    }
+  ]
+}
