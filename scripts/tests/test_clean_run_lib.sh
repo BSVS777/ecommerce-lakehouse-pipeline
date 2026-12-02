@@ -77,6 +77,26 @@ out="$(render_summary "$tmp" "2026-12-02" "h")"
 assert_contains "summary all green" "Result: every phase passed" "$out"
 rm -f "$tmp"
 
+# --- parse_run_state (airflow dags list-runs, plain table) -------------------
+runs="$(printf '%s\n' \
+  'dag_id               | run_id                               | state   | execution_date            | start_date' \
+  '=====================+======================================+=========+===========================+============' \
+  'marketplace_pipeline | clean_run_20261202T061313            | success | 2026-12-02T12:13:20+00:00 | 2026-12-02' \
+  'marketplace_pipeline | scheduled__2026-12-01T00:00:00+00:00 | running | 2026-12-01T00:00:00+00:00 | 2026-12-02')"
+assert_eq "parse_run_state finds the run" "success" "$(printf '%s\n' "$runs" | parse_run_state clean_run_20261202T061313)"
+assert_eq "parse_run_state other run" "running" "$(printf '%s\n' "$runs" | parse_run_state scheduled__2026-12-01T00:00:00+00:00)"
+assert_eq "parse_run_state missing run" "unknown" "$(printf '%s\n' "$runs" | parse_run_state nope)"
+
+# --- kafka_lag_total (kafka-consumer-groups --describe) ----------------------
+lag_out="$(printf '%s\n' \
+  'GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID  HOST  CLIENT-ID' \
+  'nifi-raw        clickstream     0          100             350             250             consumer-1   /1.2  c1' \
+  'nifi-raw        clickstream     1          10              15              5               consumer-1   /1.2  c1')"
+assert_eq "kafka_lag_total sums partitions" "255" "$(printf '%s\n' "$lag_out" | kafka_lag_total)"
+assert_eq "kafka_lag_total no rows" "unknown" "$(printf 'Consumer group has no active members\n' | kafka_lag_total)"
+assert_eq "kafka_lag_total zero" "0" \
+  "$(printf '%s\n' 'GROUP TOPIC PARTITION CURRENT-OFFSET LOG-END-OFFSET LAG CONSUMER-ID' 'g t 0 5 5 0 c' | kafka_lag_total)"
+
 # --- wait_until -------------------------------------------------------------
 if wait_until 3 1 true; then r=ok; else r=timeout; fi
 assert_eq "wait_until succeeds at once" "ok" "$r"
