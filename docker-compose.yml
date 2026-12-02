@@ -604,6 +604,18 @@ services:
       - ./bench:/app/bench
       - ./docs:/app/docs
 
+  # Technical report PDF (docs/report/informe-tecnico.md -> informe-tecnico.pdf), opt-in profile `report`.
+  # Needs nothing from the stack and nothing installed on the host:
+  #   docker compose run --rm --build report
+  report:
+    build: ./docs/report
+    image: ecommerce-report:latest
+    container_name: report
+    profiles: ["report"]
+    restart: "no"
+    volumes:
+      - ./docs/report:/work
+
   # One-shot: loads the seeded datasets into PostgreSQL, MongoDB and ./data/csv.
   # Also runs the tests: docker compose run --rm generators pytest -q
   generators:
