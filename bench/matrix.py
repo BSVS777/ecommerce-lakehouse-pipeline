@@ -234,7 +234,11 @@ def render_role(role: dict, criteria: list[dict], results: dict) -> str:
 
 
 def render_all(matrix: dict, results: dict) -> str:
-    return "\n\n".join(render_role(role, matrix["criteria"], results) for role in matrix["roles"])
+    parts = []
+    if matrix.get("highlights"):
+        parts.append("### Key measurements\n\n" + "\n".join(f"- {resolve(h, results)}" for h in matrix["highlights"]))
+    parts += [render_role(role, matrix["criteria"], results) for role in matrix["roles"]]
+    return "\n\n".join(parts)
 
 
 def sync_doc(text: str, rendered: str) -> str:
