@@ -4,22 +4,94 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) the Airflow pipeline with the OLAP cube (T6), security (T7: roles, masking, pseudonymization, backup and restore with checksum, retention) the Metabase dashboard with its decision sheet (T8) and the benchmarks with the weighted DBMS selection matrix (T9) are in place.
+Status: complete. Environment, seeded data generators, NiFi ingestion to the raw zone, the quality stage, the star-schema data warehouse, the Airflow pipeline with the OLAP cube, security (roles, masking, pseudonymization, backup and restore with checksum, retention), the Metabase dashboard with its decision sheet, the benchmarks with the weighted DBMS selection matrix, the clean-run test and the technical report are in place. The demo video is recorded by the team from [`docs/demo-script.md`](docs/demo-script.md).
+
+## Prerequisites
+
+| Need | Detail |
+|---|---|
+| Docker | Docker Desktop (Windows, macOS) or Docker Engine, with **Compose v2** (`docker compose`). **On Windows start Docker Desktop first** and check that `docker info` succeeds (D-04). |
+| Memory | The whole stack uses about 4.5 GB of RAM (NiFi 1.4 GB, Airflow 1.0 GB, Metabase 0.75 GB, Kafka 0.36 GB, MinIO 0.23 GB, MongoDB 0.17 GB, PostgreSQL 0.11 GB). Give Docker at least 6 GB; the committed runs used a VM with 7.2 GB. |
+| Disk | Several GB for images (the largest are NiFi 3.3 GB, Airflow 2.1 GB, MongoDB 1.2 GB and Metabase 1.2 GB) plus the data volumes. |
+| Free host ports | 5432, 27017, 9094, 9000, 9001, 8080, 8081 and 3030 (map in [Host port map](#host-port-map)). |
+| Shell | Any shell for `docker compose`; **Git Bash, WSL or Linux** for `scripts/clean_run.sh` and the shell tests. |
+| Network | Needed on the first start to pull the images. |
 
 ## Quick start
-
-Requirements: Docker with Compose v2+ and about 6 GB of RAM available to Docker. On Windows, start Docker Desktop first and check that `docker info` succeeds.
 
 Design decisions and deviations from the usual setup (ports, images, date format) are logged in [`docs/decisions.md`](docs/decisions.md).
 
 ```bash
 docker compose up -d --build     # builds images and starts everything from scratch
-docker compose ps                # wait until services show "healthy"
+docker compose ps                # services show "healthy"; one-shot jobs show "exited (0)"
 ```
 
 No `.env` file is required: `docker-compose.yml` falls back to the development defaults listed in `env.example`. To override anything, `cp env.example .env` and edit it.
 
-The first start pulls several GB of images and takes a few minutes (NiFi is the slowest, about 1-2 min after its container starts). The `generators` container loads the data and exits; `producer` keeps running and streams live clickstream events.
+Times observed in the clean-run test of 02/12/2026 (Windows 11, Docker Desktop with 24 CPUs and 7.2 GB, images already pulled and built; [`docs/clean-run/`](docs/clean-run/clean-run-2026-12-02.md)). The first start on a new machine also pulls several GB of images, which is not included here:
+
+| Step | Time |
+|---|---|
+| `docker compose down -v` | 6 s |
+| `docker compose up -d --build` returns (compose waits for the health checks and for the one-shot jobs) | 38 s |
+| Raw data of every source in the lake (NiFi) | 19 s more |
+| NiFi consumes the 90-day Kafka backfill (about 115,000 events) | about 1 min 15 s more |
+| DAG `marketplace_pipeline` (quality, dimensions, facts, validation, cube) | 38 s |
+| **From `up` until the dashboard and the warehouse have data** | **about 3 min** |
+| The eight test suites | about 3 min |
+
+The `generators` container loads the data and exits; `producer` keeps running and streams live clickstream events. The DAG is unpaused, so after `up` the scheduler runs it once by itself; if that run starts while NiFi is still ingesting the Kafka backfill it validates a partial lake (a later run, or `airflow dags trigger marketplace_pipeline`, fixes it, see D-49). Open Metabase (http://localhost:3030) once the DAG has succeeded.
+
+To check the whole platform from nothing with one command (it deletes the volumes of this project and ends with the stack up and loaded):
+
+```bash
+bash scripts/clean_run.sh        # about 6 min; writes docs/clean-run/clean-run-<date>.md
+```
+
+## How to run each stage
+
+| Stage | Command | Section |
+|---|---|---|
+| Everything up | `docker compose up -d --build` | [Quick start](#quick-start) |
+| Source data | `docker compose run --rm generators pytest -q` (the loads run on `up`) | [Source data](#source-data-generated-seeded) |
+| Ingestion (NiFi to raw) | automatic (`nifi-init`); `docker compose run --rm --build lake-tests` | [Ingestion](#ingestion-nifi---raw) |
+| Quality (raw to curated and rejected) | `docker compose run --rm --build quality` | [Quality](#quality-raw---curated--rejected) |
+| Warehouse (curated to star schema) | `docker compose run --rm --build dw` | [Data warehouse](#data-warehouse-curated---star-schema) |
+| Pipeline and cube | Airflow UI or `docker compose exec airflow airflow dags trigger marketplace_pipeline` | [Pipeline](#pipeline-airflow-and-olap-cube) |
+| Security, backup, restore, retention | `docker compose run --rm --build backup`, `restore`, `retention` | [Security](#security) |
+| Dashboard | http://localhost:3030 (provisioned by `metabase-init`) | [Dashboard](#dashboard-metabase) |
+| Benchmarks and matrix | `docker compose run --rm --build bench` | [Benchmarks](#benchmarks-and-dbms-selection) |
+| Clean-run test | `bash scripts/clean_run.sh` | [Clean-run test](#clean-run-test) |
+| Technical report PDF | `docker compose run --rm --build report` | [Technical report](#technical-report) |
+
+## Documentation map
+
+| Document | Content |
+|---|---|
+| [`docs/report/informe-tecnico.pdf`](docs/report/informe-tecnico.pdf) (source: [`informe-tecnico.md`](docs/report/informe-tecnico.md)) | Technical report (Spanish) |
+| [`docs/demo-script.md`](docs/demo-script.md) | Script of the demo video (Spanish, 10 minutes, both members) |
+| [`docs/decisions.md`](docs/decisions.md) | Design decisions and deviations, D-01 to D-49 |
+| [`docs/quality-rules.md`](docs/quality-rules.md) | The 11 quality rules, expected counts, how to add one |
+| [`docs/dw-model.md`](docs/dw-model.md) | Star schema, grain, measures, cube, how to change the grain |
+| [`docs/security.md`](docs/security.md) | Data classification (Ley 8968), roles, backup and restore, retention, limits |
+| [`docs/decision-sheet.md`](docs/decision-sheet.md) | The three findings of the dashboard (Spanish) |
+| [`docs/dbms-selection.md`](docs/dbms-selection.md), [`docs/benchmarks/`](docs/benchmarks/) | Weighted DBMS selection matrix and benchmark results |
+| [`docs/clean-run/`](docs/clean-run/clean-run-2026-12-02.md) | Observed result of the clean-run test |
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `docker compose` fails with a pipe or daemon error (`open //./pipe/dockerDesktopLinuxEngine`, `Cannot connect to the Docker daemon`) | Docker is not running. Start Docker Desktop and wait until `docker info` succeeds (D-04). |
+| `Bind for 0.0.0.0:3000 failed` or another port is busy | Metabase is already published on **3030** because 3000 is often taken (D-03). Change it with `METABASE_PORT` in `.env`; for the other ports see [Host port map](#host-port-map) and record the change in `docs/decisions.md`. |
+| On Windows Git Bash a command with a container path fails with `No such file or directory` (for example `pytest -c metabase/pytest.ini ...` or `python -m pytest -q /opt/airflow/dags/tests`) | Git Bash rewrites paths that start with `/`. Prefix the command with `MSYS_NO_PATHCONV=1`. |
+| `airflow dags test marketplace_pipeline 2026-11-01` fails after the first task | The date becomes the run start and the 1 h `dagrun_timeout` expires. Run `airflow dags test marketplace_pipeline` **without a date**, or trigger the DAG. |
+| The first run of the DAG after `up` fails or validates fewer events | It ran before NiFi wrote the raw data or while it was still ingesting the Kafka backfill. `run_quality` retries; wait about 3 minutes and trigger the DAG again. |
+| Metabase cards show "relation does not exist" and the filters are empty | The warehouse and the cube do not exist yet. Run the DAG, or `quality`, `dw` and `docker compose exec airflow python -m dw.run cube`. |
+| After changing the definition of a materialized view nothing changes | `cube.sql` uses `IF NOT EXISTS` (D-27): `DROP MATERIALIZED VIEW dw.mv_despachos_mes` first, then `python -m dw.run cube`. |
+| A new DAG file does not appear in Airflow | The scheduler looks every 5 minutes; `docker compose exec airflow airflow dags reserialize` makes it immediate. |
+| NiFi shows no data after `down -v` and `up` | Normal for the first minute: `nifi-init` deploys the flow about 7 s after NiFi is healthy and the first objects appear shortly after. |
+| The stack is slow or services are restarted | Docker has too little memory. Give it 6 GB or more (see Prerequisites). |
 
 ## Services
 
@@ -275,6 +347,36 @@ docker compose run --rm bench-tests pytest -c bench/pytest.ini -q bench/tests -m
 
 `BENCH_HOST_OS` is only a label for the results file (a container cannot see the host OS). On Windows Git Bash prefix the commands that carry container paths with `MSYS_NO_PATHCONV=1`. Numbers change from run to run; commit a new `results.*` only together with `python -m bench.matrix --write` (the tests check that the document, the CSV and the markdown match the JSON and that the performance scores follow the rule over the measurements).
 
+## Clean-run test
+
+`scripts/clean_run.sh` is the from-scratch check of the whole platform (D-49). It runs `docker compose down -v` (**deleting the volumes of this project**), `up -d --build`, waits for every service and one-shot job, for the first raw objects and for NiFi to consume the Kafka backfill, triggers `marketplace_pipeline` and waits for it, validates the warehouse and the cube, checks Metabase, and runs the eight test suites, timing each phase. It ends with the stack up and loaded.
+
+```bash
+bash scripts/clean_run.sh                                  # about 6 min with the images already built
+CLEAN_RUN_SKIP_TESTS=1 bash scripts/clean_run.sh           # rebuild, pipeline and checks only
+CLEAN_RUN_HOST="my laptop" bash scripts/clean_run.sh       # label of the machine in the summary
+bash scripts/tests/test_clean_run_lib.sh                   # tests of the script's helpers (plain bash, no Docker)
+```
+
+The summary table goes to `docs/clean-run/clean-run-<date>.md` (committed; the observed run is [`clean-run-2026-12-02.md`](docs/clean-run/clean-run-2026-12-02.md): 17 phases, all passed, 6 min 18 s) and the full output to `docs/clean-run/clean-run-<date>.log` (git-ignored). Exit status: 0 all passed, 1 a phase failed, 2 a phase the rest depends on failed. The suites it runs: generators 74, lake 67, quality 64, dw 61, Airflow DAG 13, security 58, Metabase 59 and bench 91 tests.
+
+## Technical report
+
+The technical report (Spanish, course language) is [`docs/report/informe-tecnico.pdf`](docs/report/informe-tecnico.pdf), built from [`docs/report/informe-tecnico.md`](docs/report/informe-tecnico.md) and the SVG diagrams in `docs/report/img/` (D-48). It covers the case, the architecture with a diagram, design decisions, quality rules and results, the dimensional model, the DBMS selection matrix, security and Ley N.º 8968, backup and restore, the dashboard and its three findings, the clean-run times, limitations and the team.
+
+The PDF is built inside Docker (pandoc and WeasyPrint); nothing has to be installed on the host:
+
+```bash
+docker compose run --rm --build report                     # writes docs/report/informe-tecnico.pdf (about 15 pages)
+bash scripts/tests/test_report_source.sh                   # checks that the source has every section required by the course
+```
+
+The Ley N.º 8968 article numbers quoted in the report and in `docs/security.md` come from memory of the public text and must be checked against the official text before delivery.
+
+## Demo video
+
+The script for the recording (10 minutes, both team members, commands and URLs per segment) is [`docs/demo-script.md`](docs/demo-script.md). The recording itself is made by the team and is not part of the repository.
+
 ## Layout
 
 ```
@@ -292,5 +394,7 @@ security/              roles and masked-view SQL (sql/), backup, restore, retent
 metabase/              Metabase provisioning (provision.py), dashboard definitions (dashboard/), export (export/) and tests
 bench/                 benchmark harness (workloads, runner, statistics), matrix computation and tests (profile `bench`)
 data/csv/              generated CSV sources
-docs/                  design decisions log, security and data classification (security.md), models, decision sheet (decision-sheet.md), DBMS selection matrix (dbms-selection.md) and benchmark results (benchmarks/) (and later the report)
+docs/                  design decisions log, security and data classification (security.md), models, decision sheet (decision-sheet.md), DBMS selection matrix (dbms-selection.md), benchmark results (benchmarks/), demo script, clean-run summaries (clean-run/)
+docs/report/           technical report source (informe-tecnico.md), diagrams (img/), PDF build files (profile `report`) and the PDF
+scripts/               clean_run.sh (from-scratch check), lib/ (tested helpers) and tests/ (plain bash tests: helpers and report source)
 ```

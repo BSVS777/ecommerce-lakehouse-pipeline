@@ -85,7 +85,7 @@ Comandos:
 
 ```bash
 docker compose exec postgres psql -U dw -d dw -c "\dt dw.*"
-docker compose exec postgres psql -U dw -d dw -c "select nivel_tiempo, nivel_categoria, monto, unidades from dw.v_cubo_ventas_rollup where nivel_tiempo = 'total'"
+docker compose exec postgres psql -U dw -d dw -c "select nivel_tiempo, nivel_categoria, monto, unidades from dw.v_cubo_ventas_rollup where nivel_tiempo = 'total' and nivel_categoria = 'total'"
 docker compose exec postgres psql -U dw -d dw -c "select * from dw.v_cubo_embudo_cube where nivel = 'canal'"
 docker compose exec postgres psql -U dw -d dw -c "select * from dw.v_despachos_rollup where nivel = 'total'"
 ```
