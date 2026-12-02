@@ -52,6 +52,7 @@ Dates use the dd/mm/yyyy format in this document.
 | D-44 | 02/12/2026 | Measurement method: warm-up, repetitions, median and p95, committed results with the environment |
 | D-45 | 02/12/2026 | The selection matrix is versioned data; weights, performance scores and labels are enforced by tests |
 | D-46 | 02/12/2026 | Known limits of the benchmarks and of the matrix |
+| D-47 | 02/12/2026 | Matrix outcome: PostgreSQL JSONB wins the catalog role; MongoDB stays because the case needs a document source |
 
 ## D-01 Environment template named `env.example`
 - **Decision:** the credentials template is `env.example` instead of the usual `.env.example`.
@@ -344,3 +345,8 @@ Dates use the dd/mm/yyyy format in this document.
 - The PostgreSQL and MongoDB models are not identical by design (D-43); a different model (for example MongoDB with `$lookup` over normalized collections) would give other numbers.
 - Alternatives that are not measured (MySQL, ClickHouse, DuckDB, Elasticsearch, RabbitMQ, Redis Streams, HDFS) were scored from documented characteristics; they are labelled and their scores are the weakest part of the matrix.
 - Scores 1-5 are a judgment aid: the weights and the bands that turn measurements into a score are explicit so a reader can change them and see the result (`matrix.yml`).
+
+## D-47 Matrix outcome: PostgreSQL JSONB wins the catalog role; MongoDB stays because the case needs a document source
+- **Result (committed run, `docs/dbms-selection.md`):** PostgreSQL wins roles 1, 2 and 3, Kafka role 4 and MinIO role 5. Roles 1, 2, 4 and 5 confirm what the platform runs. For role 3 (catalog and reviews) the weighted total is higher for PostgreSQL JSONB with a GIN index than for MongoDB, and doubling any single weight does not change that. The matrix was not adjusted to keep MongoDB: the performance score comes from the rule over the measurements (D-45), the other scores and weights were written before the run.
+- **Why MongoDB stays in the platform:** the case is built on heterogeneous sources and the course expects a document store among them; the catalog and reviews are the *source* that NiFi extracts (D-11), the quality stage consolidates their versions (D-15) and the backup covers them (D-33). Replacing it would change the source landscape, not choose where the warehouse reads from, and 500 documents make the measured speed difference irrelevant.
+- **For the report:** state both facts, the matrix result and the reason the project keeps MongoDB, instead of presenting the matrix as having chosen it. Open for the team: if the course allowed a PostgreSQL-only catalog the matrix would support it.

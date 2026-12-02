@@ -1,0 +1,275 @@
+# Weighted DBMS selection matrix (rendered into docs/dbms-selection.md by `python -m bench.matrix --write`).
+#
+# Rules (enforced by bench/matrix.py and its tests):
+#  - weights of a role sum to 100 and describe the needs of THIS project (the data, the team, the laptop), not an engine's potential;
+#  - scores are integers 1-5 and every cell has a one-line justification;
+#  - the `performance` score of a measured option is computed from docs/benchmarks/results.json (best median in each workload
+#    of `performance_workloads` = 5, up to 1.5x worse = 4, up to 3x = 3, up to 10x = 2, worse = 1; mean over the workloads);
+#    its justification must cite the figures with {m:workload.engine.field} placeholders, resolved from the results;
+#  - an option with `measured: false` was NOT benchmarked: its performance justification starts with "Not measured" and no
+#    cell of it may cite a measurement; its scores come from documented characteristics of the engine;
+#  - `chosen` must be the highest weighted total (a tie is an error).
+version: 1
+
+highlights:
+  - "Bulk insert of {m:bulk_insert_orders.postgresql.items} orders with their lines: MongoDB median {m:bulk_insert_orders.mongodb.median} ms against PostgreSQL {m:bulk_insert_orders.postgresql.median} ms."
+  - "Lookup of one order with its lines: PostgreSQL median {m:point_lookup.postgresql.median} ms (p95 {m:point_lookup.postgresql.p95} ms), MongoDB {m:point_lookup.mongodb.median} ms (p95 {m:point_lookup.mongodb.p95} ms)."
+  - "Aggregation of amount by category and month: PostgreSQL median {m:aggregation_category_month.postgresql.median} ms, MongoDB {m:aggregation_category_month.mongodb.median} ms."
+  - "Catalog query on variable attributes (both engines use an index): PostgreSQL JSONB with GIN median {m:catalog_attr_query.postgresql.median} ms, MongoDB median {m:catalog_attr_query.mongodb.median} ms."
+  - "Single-record update: PostgreSQL median {m:update_single.postgresql.median} ms, MongoDB {m:update_single.mongodb.median} ms (p95 {m:update_single.postgresql.p95} and {m:update_single.mongodb.p95} ms)."
+  - "Event ingestion: Kafka median {m:event_ingest.kafka.median} events/s, MongoDB {m:event_ingest.mongodb.median}, PostgreSQL {m:event_ingest.postgresql.median}; one Kafka message takes a median of {m:kafka_e2e_latency.kafka.median} ms from produce to consume (p95 {m:kafka_e2e_latency.kafka.p95} ms)."
+  - "Lake objects: MinIO put {m:lake_put.minio.median} MB/s and get {m:lake_get.minio.median} MB/s; local filesystem put {m:lake_put.localfs.median} MB/s and get {m:lake_get.localfs.median} MB/s."
+
+criteria:
+  - {id: data_model_fit, name: Fit to the data model}
+  - {id: performance, name: Measured performance}
+  - {id: consistency, name: Consistency and transactions}
+  - {id: query_capability, name: Query capability}
+  - {id: scalability, name: Scalability}
+  - {id: operations, name: Operations and ecosystem}
+  - {id: cost, name: Cost and licensing}
+
+roles:
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: oltp
+    title: Role 1 - OLTP transactional store (orders, order lines, payments, sellers, buyers)
+    summary: >-
+      Many small writes and key lookups with integrity (an order must never exist without its lines and payment),
+      read by NiFi for incremental extraction and by support staff through masked views.
+    chosen: postgresql
+    weights: {data_model_fit: 20, performance: 20, consistency: 25, query_capability: 10, scalability: 5, operations: 15, cost: 5}
+    performance_workloads: [bulk_insert_orders, point_lookup, update_single]
+    options:
+      - id: postgresql
+        name: PostgreSQL 16
+        measured: true
+        scores:
+          data_model_fit: [5, "Seven related tables with keys and constraints are the textbook relational case (docs/dw-model.md, D-06)."]
+          performance: [4, "Medians: bulk insert {m:bulk_insert_orders.postgresql.median} ms, lookup of an order with its lines {m:point_lookup.postgresql.median} ms (p95 {m:point_lookup.postgresql.p95} ms), single update {m:update_single.postgresql.median} ms."]
+          consistency: [5, "Full ACID with foreign keys, CHECK constraints and MVCC; roles and masked views already enforce least privilege (D-30, D-32)."]
+          query_capability: [5, "Joins, window functions and the same SQL used later by the warehouse; Metabase and Airflow speak it natively."]
+          scalability: [3, "Vertical scaling plus read replicas; sharding needs extra tooling, which is enough for the volume of this project."]
+          operations: [5, "Already running for four databases (D-06); NiFi QueryDatabaseTableRecord, Airflow and Metabase connect without extra drivers."]
+          cost: [5, "PostgreSQL licence is permissive and free of charge."]
+      - id: mongodb
+        name: MongoDB 7
+        measured: true
+        scores:
+          data_model_fit: [3, "An order with embedded lines fits a document, but payments, sellers and buyers are shared entities that need references."]
+          performance: [4, "Medians: bulk insert {m:bulk_insert_orders.mongodb.median} ms, lookup of an order with its lines {m:point_lookup.mongodb.median} ms (p95 {m:point_lookup.mongodb.p95} ms), single update {m:update_single.mongodb.median} ms."]
+          consistency: [4, "Multi-document ACID transactions exist (replica set required) but there are no foreign keys or CHECK constraints in the engine."]
+          query_capability: [3, "The aggregation pipeline covers filters and grouping; joins across collections ($lookup) are clumsier than SQL."]
+          scalability: [5, "Native sharding and replica sets are the main strength of the engine."]
+          operations: [3, "A second engine to run, back up and secure (D-33); NiFi has GetMongo, Metabase's MongoDB support is more limited than its SQL support."]
+          cost: [3, "Free to use under the SSPL, which is not an OSI-approved licence."]
+      - id: mysql
+        name: MySQL 8
+        measured: false
+        scores:
+          data_model_fit: [5, "InnoDB tables with foreign keys fit the same relational model as PostgreSQL."]
+          performance: [4, "Not measured: documented as comparable to PostgreSQL for small OLTP transactions; no benchmark was run in this project."]
+          consistency: [5, "InnoDB gives ACID transactions and foreign keys."]
+          query_capability: [4, "Solid SQL with window functions and CTEs since 8.0, fewer analytical features (WITH ROLLUP but no CUBE or GROUPING SETS, and no partial indexes)."]
+          scalability: [3, "Replication and read replicas; sharding needs add-ons."]
+          operations: [3, "Would be a second relational engine next to the PostgreSQL that the warehouse and Airflow already need (D-06); JDBC driver and users to add."]
+          cost: [4, "Community edition under GPL, owned by Oracle."]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: warehouse
+    title: Role 2 - Data warehouse (star schema, OLAP cube, dashboard queries)
+    summary: >-
+      Aggregations over about 47,000 activity rows and 7,400 dispatches with ROLLUP, CUBE and a materialized view,
+      loaded by Python and read by Metabase. Volume is small; features and integration matter more than raw speed.
+    chosen: postgresql
+    weights: {data_model_fit: 20, performance: 20, consistency: 5, query_capability: 25, scalability: 5, operations: 20, cost: 5}
+    performance_workloads: [aggregation_category_month]
+    options:
+      - id: postgresql
+        name: PostgreSQL 16
+        measured: true
+        scores:
+          data_model_fit: [4, "A star schema with surrogate keys and an unknown member is native; row storage is not the ideal layout for analytics."]
+          performance: [5, "Aggregation of amount by category and month over {m:aggregation_category_month.postgresql.orders} orders: median {m:aggregation_category_month.postgresql.median} ms (p95 {m:aggregation_category_month.postgresql.p95} ms)."]
+          consistency: [5, "A load is one transaction (DELETE + COPY, D-23); a failed load leaves the previous content."]
+          query_capability: [5, "ROLLUP, CUBE, GROUPING(), window functions and materialized views are used by the cube (D-27)."]
+          scalability: [3, "Single node; the 47,000 + 7,400 rows load in seconds, tens of millions would need partitioning."]
+          operations: [5, "Same engine as the source (D-06), Airflow loads it with psycopg2 and Metabase reads it as the read-only role bi_lector (D-38)."]
+          cost: [5, "Permissive licence, no cost."]
+      - id: mongodb
+        name: MongoDB 7
+        measured: true
+        scores:
+          data_model_fit: [2, "Facts and dimensions with shared surrogate keys are relational; documents would duplicate dimension data in every fact."]
+          performance: [4, "The same aggregation over embedded order lines: median {m:aggregation_category_month.mongodb.median} ms (p95 {m:aggregation_category_month.mongodb.p95} ms)."]
+          consistency: [3, "Multi-document transactions are possible but a bulk reload with an atomic swap needs extra care."]
+          query_capability: [2, "The aggregation pipeline has $group but no ROLLUP, CUBE or materialized view, so each cube level would be a separate pipeline."]
+          scalability: [4, "Sharding scales aggregations out, which this volume does not need."]
+          operations: [3, "Metabase's MongoDB support is more limited than its SQL support; no extra engine is needed since it already stores the catalog."]
+          cost: [3, "Free under the SSPL."]
+      - id: clickhouse
+        name: ClickHouse
+        measured: false
+        scores:
+          data_model_fit: [5, "A column store built for fact tables and wide aggregations."]
+          performance: [4, "Not measured: documented as one to two orders of magnitude faster than row stores on large scans; at this project's 47,000 rows the gap would be small and was not tested."]
+          consistency: [2, "No multi-statement ACID transactions, mutations are asynchronous; a reload must be designed around that."]
+          query_capability: [4, "SQL with GROUP BY ROLLUP/CUBE and WITH TOTALS, though its dialect differs from PostgreSQL."]
+          scalability: [5, "Distributed tables and sharding are core features."]
+          operations: [3, "One more server and a Metabase driver that is installed as a separate plugin; Airflow needs a client library."]
+          cost: [4, "Open source (Apache 2.0)."]
+      - id: duckdb
+        name: DuckDB
+        measured: false
+        scores:
+          data_model_fit: [4, "An embedded column store that reads Parquet straight from the lake."]
+          performance: [4, "Not measured: documented as fast for analytics on a single machine; the volume here is too small to separate it from PostgreSQL without a test."]
+          consistency: [3, "ACID inside one process; only one writer process at a time."]
+          query_capability: [5, "Very complete analytical SQL, including ROLLUP, CUBE and GROUPING SETS."]
+          scalability: [2, "Single process on a single machine, no server mode for concurrent writers."]
+          operations: [2, "An embedded library, not a server: Metabase would need a separately installed driver and the database file cannot be shared safely by several containers."]
+          cost: [5, "MIT licence."]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: catalog
+    title: Role 3 - Flexible product catalog and reviews
+    summary: >-
+      Products whose attributes differ by category (RAM for electronics, size for fashion) and free-form reviews,
+      queried by category plus attribute values.
+    chosen: postgresql
+    weights: {data_model_fit: 30, performance: 20, consistency: 5, query_capability: 15, scalability: 10, operations: 15, cost: 5}
+    performance_workloads: [catalog_attr_query]
+    options:
+      - id: mongodb
+        name: MongoDB 7 (native documents)
+        engine: mongodb
+        measured: true
+        scores:
+          data_model_fit: [5, "Each product is one document with the attributes of its category and no empty columns; reviews are documents of the same shape."]
+          performance: [3, "Category plus two attribute equalities over {m:catalog_attr_query.mongodb.products} products: median {m:catalog_attr_query.mongodb.median} ms (p95 {m:catalog_attr_query.mongodb.p95} ms)."]
+          consistency: [4, "Single-document operations are atomic; cross-document transactions are possible but rarely needed for a catalog."]
+          query_capability: [4, "Filters on nested attributes, wildcard indexes and the aggregation pipeline cover the queries asked."]
+          scalability: [5, "Sharding and replica sets suit a catalog that grows in documents and variety."]
+          operations: [3, "Already running as a source (T2); NiFi GetMongo extracts it and the quality stage consolidates versions (R08)."]
+          cost: [3, "Free under the SSPL."]
+      - id: postgresql
+        name: PostgreSQL 16 (JSONB + GIN)
+        engine: postgresql
+        measured: true
+        scores:
+          data_model_fit: [4, "A JSONB column holds variable attributes while keys stay relational; the shape is less natural and updates rewrite the whole value."]
+          performance: [5, "Same query with attrs @> filter and a GIN index over {m:catalog_attr_query.postgresql.products} products: median {m:catalog_attr_query.postgresql.median} ms (p95 {m:catalog_attr_query.postgresql.p95} ms)."]
+          consistency: [5, "Full ACID, the catalog could be joined with orders in one transaction."]
+          query_capability: [4, "JSONB operators and SQL/JSON paths work, but range queries on attributes cannot use the GIN index."]
+          scalability: [3, "Vertical scaling; no sharding without extra tools."]
+          operations: [5, "No new engine to run, back up or secure."]
+          cost: [5, "Permissive licence, no cost."]
+      - id: elasticsearch
+        name: Elasticsearch
+        measured: false
+        scores:
+          data_model_fit: [4, "Schemaless JSON documents with strong filtering on many attributes."]
+          performance: [4, "Not measured: documented as very fast for faceted search; no benchmark was run in this project."]
+          consistency: [2, "Near-real-time search index, not a system of record."]
+          query_capability: [5, "Full-text search, facets and aggregations are its purpose."]
+          scalability: [5, "Sharded by design."]
+          operations: [1, "A JVM cluster that needs several GB of RAM, too heavy next to NiFi, Airflow and Metabase on a 6 GB laptop."]
+          cost: [3, "Source-available licensing (Elastic License / SSPL / AGPL options)."]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: events
+    title: Role 4 - Event stream (clickstream)
+    summary: >-
+      Page views, add-to-cart, checkout and purchase events: a continuous stream that must be buffered, replayed
+      and read by NiFi in micro-batches (D-12) without losing events on restart.
+    chosen: kafka
+    weights: {data_model_fit: 25, performance: 25, consistency: 10, query_capability: 5, scalability: 15, operations: 15, cost: 5}
+    performance_workloads: [event_ingest]
+    options:
+      - id: kafka
+        name: Apache Kafka 3.8 (KRaft)
+        measured: true
+        scores:
+          data_model_fit: [5, "An append-only, replayable log with consumer offsets: exactly the clickstream shape and what lets NiFi resume after a restart."]
+          performance: [5, "Ingest of {m:event_ingest.kafka.items} events (acks=all, one broker): median {m:event_ingest.kafka.median} events/s; produce-to-consume latency of one message: median {m:kafka_e2e_latency.kafka.median} ms (p95 {m:kafka_e2e_latency.kafka.p95} ms)."]
+          consistency: [4, "Order per partition and at-least-once delivery (D-12); exactly-once needs transactions that the flow does not use."]
+          query_capability: [3, "Consumption by offset and replay; no ad-hoc queries, which the lake and the warehouse provide later."]
+          scalability: [5, "Partitions and brokers scale throughput horizontally."]
+          operations: [4, "Single-node KRaft needs no Zookeeper and used about 0.36 GB of RAM in T1; NiFi ConsumeKafkaRecord is built in."]
+          cost: [5, "Apache 2.0 licence."]
+      - id: rabbitmq
+        name: RabbitMQ
+        measured: false
+        scores:
+          data_model_fit: [3, "A message broker: messages leave the queue once acknowledged, so replaying the 90-day backfill is not natural (streams add this)."]
+          performance: [3, "Not measured: documented as lower throughput than a log-based system for large event volumes; no benchmark was run in this project."]
+          consistency: [4, "Acknowledgements, publisher confirms and durable queues."]
+          query_capability: [2, "No replay or offset-based reading in classic queues."]
+          scalability: [3, "Clustering and federation, but a classic queue lives on one node."]
+          operations: [3, "Another service to add; NiFi has AMQP processors."]
+          cost: [5, "Open source under MPL 2.0."]
+      - id: redis_streams
+        name: Redis Streams
+        measured: false
+        scores:
+          data_model_fit: [3, "A log-like structure with consumer groups, but kept in memory so the 115,000-event backfill competes for RAM."]
+          performance: [4, "Not measured: documented as very fast because it is in memory; no benchmark was run in this project."]
+          consistency: [2, "Asynchronous replication and configurable persistence can lose acknowledged events."]
+          query_capability: [3, "Range reads by id and consumer groups."]
+          scalability: [3, "Bounded by memory; Redis Cluster shards by key."]
+          operations: [3, "Another service and client library to add; used mostly as a cache, which is a different role."]
+          cost: [3, "Licence terms changed in 2024 and 2025; forks such as Valkey exist."]
+      - id: postgresql
+        name: PostgreSQL 16 table
+        measured: true
+        scores:
+          data_model_fit: [2, "A table is not a log: consumers have to poll and track their own position, and a delete-and-vacuum cycle replaces retention."]
+          performance: [2, "Ingest of the same {m:event_ingest.postgresql.items} events in batched inserts: median {m:event_ingest.postgresql.median} events/s."]
+          consistency: [5, "Full ACID, the strongest guarantee of the options."]
+          query_capability: [5, "Any SQL over the events once stored."]
+          scalability: [2, "A single writer node and a table that grows without partitioning."]
+          operations: [5, "No new engine."]
+          cost: [5, "Permissive licence, no cost."]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: lake
+    title: Role 5 - Data lake object storage (raw, curated, rejected, reports, backups)
+    summary: >-
+      Immutable JSON Lines and Parquet objects under dated prefixes, written by NiFi (PutS3Object) and Python,
+      read by the quality stage, the warehouse load and the backup and retention commands.
+    chosen: minio
+    weights: {data_model_fit: 25, performance: 15, consistency: 10, query_capability: 10, scalability: 15, operations: 20, cost: 5}
+    performance_workloads: [lake_put, lake_get]
+    options:
+      - id: minio
+        name: MinIO (S3 API)
+        measured: true
+        scores:
+          data_model_fit: [5, "Objects, prefixes and `fecha=` partitions are the S3 model that NiFi, boto3, pandas and pyarrow expect (D-08, D-16)."]
+          performance: [2, "Parquet objects of {m:lake_put.minio.object_bytes} bytes over the S3 API: put median {m:lake_put.minio.median} MB/s, get median {m:lake_get.minio.median} MB/s, far below the local filesystem because every object crosses HTTP and the Docker network."]
+          consistency: [4, "Read-after-write consistency per object and checksums (ETag); no multi-object transactions, so replacing a prefix is written-then-deleted (D-15)."]
+          query_capability: [4, "No query engine of its own, but Parquet is read directly by pandas, pyarrow and DuckDB-style engines."]
+          scalability: [4, "Distributed mode with erasure coding; this project runs one node."]
+          operations: [4, "PutS3Object is built into NiFi and boto3 works unchanged; the image is a frozen legacy build (D-02)."]
+          cost: [4, "Open source (AGPLv3); the community edition has fewer management features."]
+      - id: localfs
+        name: Local filesystem
+        measured: true
+        scores:
+          data_model_fit: [3, "Folders imitate prefixes, but there is no object API, versioning or metadata."]
+          performance: [5, "Same Parquet objects written with fsync and read back: put median {m:lake_put.localfs.median} MB/s, get median {m:lake_get.localfs.median} MB/s (reads served from the OS cache)."]
+          consistency: [3, "POSIX semantics inside one host; no versioning or checksums unless added."]
+          query_capability: [3, "Any tool can open a file, but only on that host."]
+          scalability: [1, "Bounded by one disk and one machine; the containers would have to share a bind mount."]
+          operations: [3, "No service to run, but every container needs the same mount and permissions."]
+          cost: [5, "No cost."]
+      - id: hdfs
+        name: HDFS
+        measured: false
+        scores:
+          data_model_fit: [4, "Large immutable files and Parquet are its design centre, but it is a file system, not an object API."]
+          performance: [4, "Not measured: documented as high sequential throughput on a cluster; a single-node install here would not show it."]
+          consistency: [4, "Single-writer files with strong consistency for committed data."]
+          query_capability: [4, "Read by every engine of the Hadoop ecosystem."]
+          scalability: [5, "Scales to thousands of nodes."]
+          operations: [1, "NameNode, DataNode and a JVM stack: far too heavy for a 6 GB laptop shared with NiFi, Airflow and Metabase."]
+          cost: [4, "Apache 2.0 licence, but hardware and administration cost is high."]
