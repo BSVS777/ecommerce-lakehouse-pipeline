@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Helpers for scripts/clean_run.sh. Sourced, never executed. No Docker calls in here.
+
+# fmt_duration SECONDS -> 45s | 1m35s | 1h02m03s
+fmt_duration() {
+  local s=$1 h m
+  h=$((s / 3600))
+  m=$(((s % 3600) / 60))
+  s=$((s % 60))
+  if [ "$h" -gt 0 ]; then
+    printf '%dh%02dm%02ds' "$h" "$m" "$s"
+  elif [ "$m" -gt 0 ]; then
+    printf '%dm%02ds' "$m" "$s"
+  else
+    printf '%ds' "$s"
+  fi
+}
+
+# pytest_result: reads pytest output on stdin, prints the final counts ("61 passed", "2 failed, 59 passed").
+pytest_result() {
+  local line
+  line="$(sed -e 's/\x1b\[[0-9;]*m//g' | grep -E '[0-9]+ (passed|failed|error)' | tail -n 1)"
+  if [ -z "$line" ]; then
+    printf 'no pytest summary'
+    return 0
+  fi
+  printf '%s' "$line" | sed -E -e 's/^[= ]+//' -e 's/[= ]+$//' -e 's/ in [0-9.]+s.*$//'
+}
+
+# phase_record FILE NAME STATUS SECONDS DETAIL: appends one tab-separated line.
+phase_record() {
+  printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5" >> "$1"
+}
+
+total_seconds() {
+  awk -F '\t' '{ t += $3 } END { print t + 0 }' "$1"
+}
+
+failed_count() {
+  awk -F '\t' '$2 == "FAIL" { n++ } END { print n + 0 }' "$1"
+}
+
+# render_summary FILE DATE HOST: Markdown summary on stdout.
+render_summary() {
+  local file=$1 day=$2 host=$3 failed total
+  failed="$(failed_count "$file")"
+  total="$(total_seconds "$file")"
+  printf '# Clean run %s\n\n' "$day"
+  printf 'Host: %s\n\n' "$host"
+  printf '| Phase | Status | Time | Detail |\n|---|---|---:|---|\n'
+  while IFS="$(printf '\t')" read -r name status secs detail; do
+    printf '| %s | %s | %s | %s |\n' "$name" "$status" "$(fmt_duration "$secs")" "$detail"
+  done < "$file"
+  printf '\nTotal: %s\n\n' "$(fmt_duration "$total")"
+  if [ "$failed" -eq 0 ]; then
+    printf 'Result: every phase passed\n'
+  elif [ "$failed" -eq 1 ]; then
+    printf 'Result: 1 phase failed\n'
+  else
+    printf 'Result: %s phases failed\n' "$failed"
+  fi
+}
+
+# wait_until TIMEOUT_S INTERVAL_S CMD...: polls CMD until it succeeds; returns 1 on timeout.
+wait_until() {
+  local timeout=$1 interval=$2 start
+  shift 2
+  start=$(date +%s)
+  while true; do
+    if "$@" > /dev/null 2>&1; then
+      return 0
+    fi
+    if [ $(($(date +%s) - start)) -ge "$timeout" ]; then
+      return 1
+    fi
+    sleep "$interval"
+  done
+}
