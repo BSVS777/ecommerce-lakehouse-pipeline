@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">
+  <rect width="1000" height="480" fill="#ffffff"/>
+  <g stroke="#6b7280" stroke-width="1.5" fill="none">
+    <!-- dim_tiempo to both facts -->
+    <line x1="460" y1="100" x2="365" y2="200"/>
+    <line x1="540" y1="100" x2="675" y2="200"/>
+    <!-- dim_producto to activity -->
+    <line x1="200" y1="260" x2="250" y2="260"/>
+    <!-- dim_mensajeria to dispatch -->
+    <line x1="790" y1="260" x2="820" y2="260"/>
+    <!-- dim_vendedor to both facts -->
+    <line x1="400" y1="380" x2="340" y2="320"/>
+    <line x1="440" y1="380" x2="640" y2="320"/>
+    <!-- dim_canal to both facts -->
+    <line x1="560" y1="380" x2="420" y2="320"/>
+    <line x1="600" y1="380" x2="700" y2="320"/>
+  </g>
+
+  <!-- dimensions -->
+  <g fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5">
+    <rect x="400" y="20" width="200" height="80" rx="6"/>
+    <rect x="20" y="215" width="180" height="90" rx="6"/>
+    <rect x="820" y="215" width="160" height="90" rx="6"/>
+    <rect x="330" y="380" width="170" height="80" rx="6"/>
+    <rect x="500" y="380" width="170" height="80" rx="6"/>
+  </g>
+  <g fill="#111827" text-anchor="middle">
+    <text x="500" y="44" font-weight="bold">dim_tiempo</text>
+    <text x="500" y="62" font-size="11">tiempo_sk, fecha, mes, trimestre,</text>
+    <text x="500" y="78" font-size="11">anio, semana_iso, fin de semana</text>
+    <text x="110" y="240" font-weight="bold">dim_producto</text>
+    <text x="110" y="258" font-size="11">producto_sk, producto_id,</text>
+    <text x="110" y="274" font-size="11">nombre, categoria,</text>
+    <text x="110" y="290" font-size="11">precio_lista, activo</text>
+    <text x="900" y="240" font-weight="bold">dim_mensajeria</text>
+    <text x="900" y="258" font-size="11">mensajeria_sk,</text>
+    <text x="900" y="274" font-size="11">mensajeria_id, nombre,</text>
+    <text x="900" y="290" font-size="11">cobertura</text>
+    <text x="415" y="404" font-weight="bold">dim_vendedor</text>
+    <text x="415" y="424" font-size="11">vendedor_sk, vendedor_id,</text>
+    <text x="415" y="440" font-size="11">nombre, provincia</text>
+    <text x="585" y="404" font-weight="bold">dim_canal</text>
+    <text x="585" y="424" font-size="11">canal_sk, canal (web, app),</text>
+    <text x="585" y="440" font-size="11">descripcion</text>
+  </g>
+
+  <!-- facts -->
+  <g fill="#fef3c7" stroke="#b45309" stroke-width="1.5">
+    <rect x="250" y="200" width="230" height="120" rx="6"/>
+    <rect x="560" y="200" width="230" height="120" rx="6"/>
+  </g>
+  <g fill="#111827" text-anchor="middle">
+    <text x="365" y="222" font-weight="bold">fact_actividad_producto</text>
+    <text x="365" y="240" font-size="11">grano: día x producto x vendedor x canal</text>
+    <text x="365" y="262" font-size="11">visitas, agregados_carrito,</text>
+    <text x="365" y="278" font-size="11">checkouts, compras_click,</text>
+    <text x="365" y="294" font-size="11">pedidos, unidades, monto</text>
+    <text x="675" y="222" font-weight="bold">fact_despachos</text>
+    <text x="675" y="240" font-size="11">grano: un pedido despachado</text>
+    <text x="675" y="262" font-size="11">despachos, entregas,</text>
+    <text x="675" y="278" font-size="11">horas_despacho,</text>
+    <text x="675" y="294" font-size="11">horas_entrega</text>
+  </g>
+</svg>
