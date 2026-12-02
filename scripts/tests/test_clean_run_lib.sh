@@ -53,6 +53,17 @@ assert_eq "pytest_result no summary" "no pytest summary" \
 assert_eq "pytest_result strips ANSI and ====" "13 passed" \
   "$(printf '\033[32m======= 13 passed in 3.2s =======\033[0m\n' | pytest_result)"
 
+# --- result_line -------------------------------------------------------------
+assert_eq "result_line takes the RESULT line" "7 healthy" \
+  "$(printf 'noise\nRESULT: 7 healthy\nmore noise\n\n' | result_line)"
+assert_eq "result_line takes the last RESULT line" "second" \
+  "$(printf 'RESULT: first\nRESULT: second\n' | result_line)"
+assert_eq "result_line falls back to the last non-empty line" "last line" \
+  "$(printf 'one\nlast line\n\n' | result_line)"
+assert_eq "result_line truncates long fallback lines" "$(printf 'x%.0s' $(seq 1 110))" \
+  "$(printf 'x%.0s' $(seq 1 200) | result_line)"
+assert_eq "result_line on empty input" "" "$(printf '' | result_line)"
+
 # --- phase log + summary ----------------------------------------------------
 tmp="$(mktemp)"
 phase_record "$tmp" "teardown" "ok" 12 "down -v"
