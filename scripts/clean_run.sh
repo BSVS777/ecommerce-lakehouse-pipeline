@@ -36,7 +36,7 @@ mkdir -p "$OUT_DIR"
 say() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
 
 # --- detail parsers: read the captured output of a phase on stdin ------------
-detail_last_line() { tail -n 1 | cut -c1-110; }
+detail_last_line() { result_line; }
 detail_pytest() { pytest_result; }
 
 # run_phase NAME PARSER CMD...: times CMD, appends its output to the log, records the result.
@@ -87,6 +87,17 @@ wait_services() {
     echo "completed: $s"
   done
   docker compose ps
+  echo "RESULT: 7 services healthy, 6 one-shot jobs finished with exit 0"
+}
+
+do_teardown() {
+  docker compose down -v --remove-orphans || return 1
+  echo "RESULT: containers, network and volumes removed"
+}
+
+do_up() {
+  docker compose up -d --build || return 1
+  echo "RESULT: up returned with $(docker compose ps -q | wc -l | tr -d ' ') containers running"
 }
 
 raw_objects() { # raw/<source>/<entity> object count, read from the MinIO container
@@ -100,7 +111,7 @@ wait_raw() {
     wait_until 900 10 has_raw "$p" || { echo "no raw objects under raw/$p after 15 min"; return 1; }
     echo "raw/$p: $(raw_objects "$p") objects"
   done
-  echo "raw total: $(raw_objects '') objects"
+  echo "RESULT: first raw objects of every source after the start, $(raw_objects '') objects in raw/"
 }
 
 kafka_lag() {
@@ -115,7 +126,7 @@ wait_nifi_caught_up() {
   wait_until 900 10 lag_small || { echo "NiFi consumer lag still $(kafka_lag) after 15 min"; return 1; }
   echo "consumer lag $(kafka_lag), waiting 70 s for the last micro-batch"
   sleep 70
-  echo "raw/kafka/clickstream: $(raw_objects kafka/clickstream) objects"
+  echo "RESULT: consumer lag $(kafka_lag), $(raw_objects kafka/clickstream) clickstream objects and $(raw_objects '') objects in raw/"
 }
 
 dag_listed() { docker compose exec -T airflow airflow dags list 2> /dev/null | grep -q marketplace_pipeline; }
@@ -128,14 +139,21 @@ run_dag() {
   docker compose exec -T airflow airflow dags unpause marketplace_pipeline > /dev/null 2>&1
   docker compose exec -T airflow airflow dags trigger marketplace_pipeline --run-id "$run_id" || return 1
   wait_until 1200 10 dag_done "$run_id" || { echo "DAG run $run_id did not finish in 20 min"; return 1; }
-  docker compose exec -T airflow airflow tasks states-for-dag-run marketplace_pipeline "$run_id" 2>&1 | tail -n 12
-  [ "$(dag_state "$run_id")" = "success" ] && echo "DAG run $run_id: success"
+  local tasks
+  tasks="$(docker compose exec -T airflow airflow tasks states-for-dag-run marketplace_pipeline "$run_id" 2>&1)"
+  printf '%s\n' "$tasks" | tail -n 12
+  [ "$(dag_state "$run_id")" = "success" ] || return 1
+  echo "RESULT: run $run_id success, $(printf '%s\n' "$tasks" | grep -c '| success ') of 5 tasks success"
 }
 
 warehouse_check() {
   docker compose run -T --rm --build dw python -m dw.run validate || return 1
-  local q='select (select count(*) from dw.fact_actividad_producto) as actividad, (select count(*) from dw.fact_despachos) as despachos, (select count(*) from dw.v_cubo_ventas_rollup) as cubo_ventas, (select count(*) from dw.mv_despachos_mes) as mv_despachos'
-  docker compose exec -T -e PGPASSWORD=bi_lector_dev postgres psql -h 127.0.0.1 -U bi_lector -d dw -c "$q"
+  local q counts
+  q="select (select count(*) from dw.fact_actividad_producto) || ' ' || (select count(*) from dw.fact_despachos) || ' ' || (select count(*) from dw.v_cubo_ventas_rollup) || ' ' || (select count(*) from dw.mv_despachos_mes)"
+  counts="$(docker compose exec -T -e PGPASSWORD=bi_lector_dev postgres psql -h 127.0.0.1 -U bi_lector -d dw -At -c "$q" | tr -d '\r')"
+  [ -n "$counts" ] || return 1
+  set -- $counts
+  echo "RESULT: validate ok (as bi_lector): fact_actividad_producto $1 rows, fact_despachos $2, v_cubo_ventas_rollup $3, mv_despachos_mes $4"
 }
 
 metabase_check() {
@@ -143,23 +161,24 @@ metabase_check() {
   health="$(curl -s --max-time 20 "http://localhost:$MB_PORT/api/health")"
   echo "metabase health: $health"
   case "$health" in *'"ok"'*) ;; *) return 1 ;; esac
-  docker compose run -T --rm metabase-export --check
+  docker compose run -T --rm metabase-export --check || return 1
+  echo "RESULT: health ok on port $MB_PORT, dashboard export matches the committed one"
 }
 
 final_state() {
   docker compose ps --format '{{.Service}} {{.State}} {{.Status}}'
   local bad
   bad="$(docker compose ps --format '{{.Service}} {{.Status}}' | grep -ciE 'unhealthy|restarting|exited' || true)"
-  echo "services in a bad state: $bad"
-  [ "$bad" = "0" ]
+  [ "$bad" = "0" ] || return 1
+  echo "RESULT: $(docker compose ps -q | wc -l | tr -d ' ') containers up, none unhealthy, restarting or exited"
 }
 
 # --- the run ------------------------------------------------------------------
 say "clean run $DAY on: $HOST_LABEL"
 say "docker: $(docker version --format '{{.Server.Version}}' 2> /dev/null), $(docker info --format '{{.NCPU}} CPUs, {{.MemTotal}} bytes of RAM' 2> /dev/null)"
 
-fatal "teardown (down -v)" detail_last_line docker compose down -v --remove-orphans
-fatal "up -d --build" detail_last_line docker compose up -d --build
+fatal "teardown (down -v)" detail_last_line do_teardown
+fatal "up -d --build" detail_last_line do_up
 fatal "services healthy" detail_last_line wait_services
 fatal "raw data in the lake (NiFi)" detail_last_line wait_raw
 fatal "NiFi caught up with Kafka" detail_last_line wait_nifi_caught_up
