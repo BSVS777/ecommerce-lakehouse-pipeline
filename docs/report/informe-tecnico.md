@@ -76,7 +76,7 @@ El registro completo está en `docs/decisions.md` (49 decisiones con fecha, moti
 | D-33, D-34 | Respaldo con manifiesto SHA-256 verificado antes de restaurar; retención por zona con ejecución en seco por defecto. |
 | D-37 a D-41 | Metabase se aprovisiona por API al hacer `up`, con definiciones versionadas; el filtro es una variable de texto opcional en cada consulta. |
 | D-42 a D-47 | Harness de benchmarks aislado, reglas de comparación justa, matriz ponderada como dato versionado y resultado del catálogo reportado tal cual (sección 7). |
-| D-48, D-49 | Informe en Markdown con PDF generado dentro de Docker y script de ejecución limpia (sección 12). |
+| D-48, D-49 | Informe en Markdown con PDF generado dentro de Docker (sección 12) y script de ejecución limpia (sección 11). |
 
 # 4. Reglas de calidad y resultados
 
