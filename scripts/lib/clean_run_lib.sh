@@ -61,6 +61,20 @@ render_summary() {
   fi
 }
 
+# parse_run_state RUN_ID: reads the table printed by `airflow dags list-runs` on stdin and prints the state
+# of that run (success, running, failed, queued ...) or "unknown".
+parse_run_state() {
+  awk -F '|' -v id="$1" '
+    { gsub(/^ +| +$/, "", $2); gsub(/^ +| +$/, "", $3) }
+    $2 == id { print $3; found = 1; exit }
+    END { if (!found) print "unknown" }'
+}
+
+# kafka_lag_total: reads `kafka-consumer-groups --describe` on stdin and prints the total LAG, or "unknown".
+kafka_lag_total() {
+  awk '$6 ~ /^[0-9]+$/ { s += $6; n++ } END { if (n == 0) print "unknown"; else print s }'
+}
+
 # wait_until TIMEOUT_S INTERVAL_S CMD...: polls CMD until it succeeds; returns 1 on timeout.
 wait_until() {
   local timeout=$1 interval=$2 start
