@@ -4,7 +4,7 @@ Data platform for the ISW-623 Advanced Databases final project (Group 12, case: 
 
 Pipeline: sources -> Apache NiFi -> MinIO data lake -> quality checks -> PostgreSQL star schema -> Airflow -> OLAP cube -> Metabase.
 
-Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) the Airflow pipeline with the OLAP cube (T6), security (T7: roles, masking, pseudonymization, backup and restore with checksum, retention) and the Metabase dashboard with its decision sheet (T8) are in place.
+Status: environment (T1), seeded data generators (T2), NiFi ingestion to the raw zone (T3), the quality stage to curated/rejected (T4), the star-schema data warehouse (T5) the Airflow pipeline with the OLAP cube (T6), security (T7: roles, masking, pseudonymization, backup and restore with checksum, retention) the Metabase dashboard with its decision sheet (T8) and the benchmarks with the weighted DBMS selection matrix (T9) are in place.
 
 ## Quick start
 
@@ -255,6 +255,26 @@ docker compose run --rm metabase-tests                     # unit + integration 
 
 Metabase OSS has no built-in export, so the export is that normalized JSON plus the versioned definitions (D-40). On Windows Git Bash, prefix `docker compose run ... pytest -c metabase/pytest.ini ...` commands that carry container paths with `MSYS_NO_PATHCONV=1`. The admin password is only applied on the first start of a volume: to change it later, change it in Metabase or recreate the volume.
 
+## Benchmarks and DBMS selection
+
+The course asks for a weighted decision matrix that justifies every engine with the team's own measurements. The `bench` package measures PostgreSQL against MongoDB on the same seeded data (bulk insert of orders, lookup of an order with its lines, aggregation by category and month, catalog query on variable attributes, single update), Kafka ingestion and produce-to-consume latency (with PostgreSQL and MongoDB inserting the same events for context), and MinIO against the local filesystem for Parquet objects. Each workload runs a warm-up and then repeated measurements and reports median and p95. The results are committed in [`docs/benchmarks/`](docs/benchmarks/) (`results.json`, `results.csv`, `results.md`, with the host OS, CPUs, RAM and engine versions) and the matrix, its weights, scores and alternatives are in [`docs/dbms-selection.md`](docs/dbms-selection.md). Decisions D-42 to D-46 in `docs/decisions.md`.
+
+It is opt-in (profile `bench`) and only touches its own objects: database `bench` (PostgreSQL and MongoDB), topic `bench-events` and the MinIO prefix `bench/`, all removed when it ends; production data is never used.
+
+```bash
+docker compose up -d                                                   # the stack must be running (PostgreSQL, MongoDB, Kafka, MinIO)
+BENCH_HOST_OS="Windows 11" docker compose run --rm --build bench       # full run (a few minutes), rewrites docs/benchmarks/results.{json,csv,md}
+docker compose run --rm bench python -m bench.run --tiny               # smoke run in seconds, writes nothing
+docker compose run --rm bench python -m bench.run --only pg_mongo --no-write   # one group: pg_mongo | events | lake
+BENCH_ORDERS=50000 BENCH_REPETITIONS=5 docker compose run --rm bench python -m bench.run --out /tmp/bench-50k   # other sizes (see bench/config.py)
+docker compose run --rm bench python -m bench.matrix --write           # re-render the matrix tables into docs/dbms-selection.md
+docker compose run --rm bench python -m bench.matrix --check           # exit 1 if the matrix is invalid or the document is stale
+docker compose run --rm bench-tests                                    # unit + integration tests (tiny sizes; checks the cleanup and that production data is untouched)
+docker compose run --rm bench-tests pytest -c bench/pytest.ini -q bench/tests -m "not integration"   # unit tests only (seconds)
+```
+
+`BENCH_HOST_OS` is only a label for the results file (a container cannot see the host OS). On Windows Git Bash prefix the commands that carry container paths with `MSYS_NO_PATHCONV=1`. Numbers change from run to run; commit a new `results.*` only together with `python -m bench.matrix --write` (the tests check that the document, the CSV and the markdown match the JSON and that the performance scores follow the rule over the measurements).
+
 ## Layout
 
 ```
@@ -270,6 +290,7 @@ quality/               quality stage (rules, Parquet writer, report) and its tes
 dw/                    star schema DDL, loaders, validation, OLAP cube SQL (sql/cube.sql) and tests; mounted into Airflow
 security/              roles and masked-view SQL (sql/), backup, restore, retention and their tests (profile `security`)
 metabase/              Metabase provisioning (provision.py), dashboard definitions (dashboard/), export (export/) and tests
+bench/                 benchmark harness (workloads, runner, statistics), matrix computation and tests (profile `bench`)
 data/csv/              generated CSV sources
-docs/                  design decisions log, security and data classification (security.md), models, decision sheet (decision-sheet.md) (and later the report)
+docs/                  design decisions log, security and data classification (security.md), models, decision sheet (decision-sheet.md), DBMS selection matrix (dbms-selection.md) and benchmark results (benchmarks/) (and later the report)
 ```

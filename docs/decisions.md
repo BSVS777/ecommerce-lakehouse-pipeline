@@ -47,6 +47,11 @@ Dates use the dd/mm/yyyy format in this document.
 | D-39 | 01/12/2026 | Dashboard filters are text variables with dropdowns read from cards, not field filters |
 | D-40 | 01/12/2026 | Dashboard export: normalized JSON through the API, versioned definitions as the source |
 | D-41 | 01/12/2026 | Dashboard content rules and known limits (thresholds, sample content, first start) |
+| D-42 | 02/12/2026 | Benchmark harness in its own image and compose profile, isolated objects removed afterwards |
+| D-43 | 02/12/2026 | Fair comparison rules: same logical data, idiomatic model per engine, answers verified, no tuning |
+| D-44 | 02/12/2026 | Measurement method: warm-up, repetitions, median and p95, committed results with the environment |
+| D-45 | 02/12/2026 | The selection matrix is versioned data; weights, performance scores and labels are enforced by tests |
+| D-46 | 02/12/2026 | Known limits of the benchmarks and of the matrix |
 
 ## D-01 Environment template named `env.example`
 - **Decision:** the credentials template is `env.example` instead of the usual `.env.example`.
@@ -305,3 +310,37 @@ Dates use the dd/mm/yyyy format in this document.
 - **Thresholds:** "many views" = visits in the top quartile of the products under the current filters (`percentile_cont(0.75)`); "few sales" = lowest units per 100 visits; slow sellers need at least 10 dispatched orders so one late order cannot rank a seller.
 - **Metabase extras:** the bundled Sample Database and its example content stay in the instance (not removed, harmless); the dashboard sits in the collection `Marketplace Grupo 12`. The last month in the data (2026-11) ends on the 29th, so its totals are partial.
 - **Not done:** a screenshot of the dashboard under `docs/img/` (no browser available in the automation environment); the dashboard was verified through the API (every card executes through Metabase with and without filters) instead.
+
+## D-42 Benchmark harness in its own image and compose profile, isolated objects removed afterwards
+- **Decision:** `bench/` is a Python package with its own image (`ecommerce-bench`, same library versions as the other stages) and the compose profile `bench`: `bench` runs the benchmark, `bench-tests` the tests; neither is part of `up`. `./bench` and `./docs` are mounted, so the results land in `docs/benchmarks/` and edits need no rebuild.
+- **Isolation:** the harness only creates and drops the database `bench` (PostgreSQL and MongoDB), the Kafka topic `bench-events` and the MinIO prefix `bench/` of the lake bucket. Every create/drop function checks the name (`bench/names.py`) and raises for anything else, so a bug cannot drop `marketplace`, `dw`, `clickstream` or `raw/`. It removes leftovers of a crashed run before it starts, removes everything again in a `finally`, and fails the run if anything is left (`cleanup.leftovers`). Nothing else subscribes to `bench-events` and no NiFi processor reads the prefix.
+- **Why not benchmark the production databases:** a benchmark loads, truncates and updates data; running it against `marketplace` would break the data the rest of the platform depends on. The integration test compares `marketplace.pedidos`, the MongoDB `catalogo` and the number of raw objects before and after a run.
+- **Cost:** a full run needs the stack up (PostgreSQL, MongoDB, Kafka, MinIO) and shares the Docker VM with NiFi, Airflow and Metabase, which can add noise (limit, D-46).
+
+## D-43 Fair comparison rules: same logical data, idiomatic model per engine, answers verified, no tuning
+- **Same logical data:** one seeded generator (`bench/datagen.py`, group seed 417230865) feeds every engine: the same orders, lines, products and events, byte for byte.
+- **Idiomatic model per engine:** PostgreSQL stores the normalized model (`pedidos`, `detalle_pedido`, `productos`; JSONB `attrs` with a GIN index); MongoDB stores an order with its lines embedded and a product with a native `attrs` sub-document (wildcard index). Forcing a relational model on MongoDB or documents on PostgreSQL would measure the translation, not the engine. The consequence is visible in the results (the lookup of an order with its lines is one read in MongoDB and a join in PostgreSQL) and is stated in the matrix.
+- **Answers are verified:** the aggregation is compared with a ground truth computed in Python (every category and month, to a cent) and the catalog query must return the exact number of products that match; a mismatch raises instead of reporting a time.
+- **Durability aligned:** PostgreSQL commits with `synchronous_commit = on` (default); MongoDB writes use `w=1, j=true` (acknowledged after the journal flush) instead of its default of not waiting for the journal. Kafka produces with `acks=all` (one broker).
+- **No tuning:** default configuration of every engine, as shipped in the compose images. Indexes are created where the access pattern needs them and that is reported (the plan is recorded: `uses_index`).
+
+## D-44 Measurement method: warm-up, repetitions, median and p95, committed results with the environment
+- **Method:** every workload runs a warm-up (default 2 repetitions, discarded) and then 7 measured repetitions (`BENCH_REPETITIONS`, `BENCH_WARMUP`). Workloads that are a single run (bulk insert, aggregation, produce and consume of a batch, Parquet transfer) use one sample per repetition; latency workloads (point lookup, single update, catalog query, produce-to-consume) use one sample per operation, 300 operations per repetition. Median and p95 (linear interpolation) are reported with min, max and mean; the median is what the matrix uses because it is robust to the occasional slow run.
+- **Sizes:** 20,000 orders (about 29,000 lines), 5,000 products, 20,000 events, 5 Parquet objects of 200,000 rows; all configurable (`BENCH_ORDERS`, `BENCH_PRODUCTS`, `BENCH_EVENTS`, `BENCH_LAKE_ROWS`, ...) and a `--tiny` profile for the smoke tests.
+- **Results as evidence:** `docs/benchmarks/results.json` (with environment: host OS, CPUs and RAM visible to Docker, engine and client versions, sizes, seed, duration), `results.csv` and `results.md` are committed. Every figure in `docs/dbms-selection.md` is resolved from that JSON when the document is generated (D-45). Kafka and MinIO do not report their server version to their clients, so compose passes the image tag (`BENCH_KAFKA_VERSION`, `BENCH_MINIO_VERSION`) and the host OS comes from `BENCH_HOST_OS`.
+- **Reproducing:** `docker compose run --rm bench` rewrites the three files; the numbers change from run to run (limit, D-46), the structure and the matrix rules do not.
+
+## D-45 The selection matrix is versioned data; weights, performance scores and labels are enforced by tests
+- **Decision:** the matrix lives in `docs/benchmarks/matrix.yml` (criteria, weights per role, a score 1-5 and a one-line justification per cell) and `python -m bench.matrix --write` renders it into `docs/dbms-selection.md` between two markers. A test fails when the document is not the current rendering.
+- **Weights describe this project, not the engine's potential:** the data is small, the team has two people and the laptop has 6 GB for everything, so operations and integration weigh more than horizontal scalability. Each role has its own weights (they sum to 100).
+- **Performance scores are computed, not typed:** for each workload of the role, the best median scores 5, up to 1.5x slower 4, up to 3x 3, up to 10x 2 and worse 1; the score is the mean over the workloads, rounded half up. A test compares the score written in the matrix with the one the rule gives from `results.json`.
+- **Not measured means labelled:** an option with `measured: false` is shown as "(not measured)", its performance justification must start with "Not measured" and no cell of it may cite a measurement; its scores come from documented characteristics of the engine.
+- **No fixed outcome:** `chosen` must be the highest weighted total (a tie is an error); the document also reports which single weight, doubled, would change the winner.
+
+## D-46 Known limits of the benchmarks and of the matrix
+- One laptop, Docker Desktop VM, one node of each engine, default configuration; the benchmark shares the VM with the rest of the stack (NiFi, Airflow, Metabase, Kafka producer), so absolute numbers are only comparable inside one run.
+- Small data (tens of thousands of rows): differences that appear only at millions of rows (column stores, sharding, partitioning) are not measured; they enter the matrix as documented characteristics and are labelled.
+- Network latency is the Docker bridge, not a real network; the local filesystem workload reads from the OS page cache and is not equivalent to an object store.
+- The PostgreSQL and MongoDB models are not identical by design (D-43); a different model (for example MongoDB with `$lookup` over normalized collections) would give other numbers.
+- Alternatives that are not measured (MySQL, ClickHouse, DuckDB, Elasticsearch, RabbitMQ, Redis Streams, HDFS) were scored from documented characteristics; they are labelled and their scores are the weakest part of the matrix.
+- Scores 1-5 are a judgment aid: the weights and the bands that turn measurements into a score are explicit so a reader can change them and see the result (`matrix.yml`).

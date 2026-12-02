@@ -193,3 +193,10 @@ def test_highlights_are_rendered_with_resolved_figures_and_must_resolve():
     assert "- PostgreSQL inserted the orders in 1,235 ms." in text
     with_highlights["highlights"].append("{m:nope.postgresql.median}")
     assert any("nope" in e for e in matrix.validate(with_highlights, results()))
+
+
+def test_summary_table_lists_winner_and_runner_up_per_role():
+    text = matrix.render_all(small_matrix(), results())
+    assert "Selected engine per role" in text
+    row = next(line for line in text.splitlines() if line.startswith("| OLTP |"))
+    assert "A" in row and "5.00" in row and "B (not measured)" in row and "3.40" in row

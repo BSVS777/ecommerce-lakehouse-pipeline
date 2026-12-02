@@ -237,6 +237,13 @@ def render_all(matrix: dict, results: dict) -> str:
     parts = []
     if matrix.get("highlights"):
         parts.append("### Key measurements\n\n" + "\n".join(f"- {resolve(h, results)}" for h in matrix["highlights"]))
+    rows = ["### Selected engine per role", "", "| Role | Selected | Weighted total | Runner-up | Total |", "|---|---|---:|---|---:|"]
+    for role in matrix["roles"]:
+        ranked = sorted(totals(role).items(), key=lambda item: item[1], reverse=True)
+        names_by_id = {o["id"]: o["name"] + ("" if o["measured"] else " (not measured)") for o in role["options"]}
+        rows.append(f"| {role['title']} | **{names_by_id[winner(role)]}** | {ranked[0][1]:.2f} | "
+                    f"{names_by_id[ranked[1][0]]} | {ranked[1][1]:.2f} |")
+    parts.append("\n".join(rows))
     parts += [render_role(role, matrix["criteria"], results) for role in matrix["roles"]]
     return "\n\n".join(parts)
 
