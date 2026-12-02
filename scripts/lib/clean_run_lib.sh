@@ -27,6 +27,18 @@ pytest_result() {
   printf '%s' "$line" | sed -E -e 's/^[= ]+//' -e 's/[= ]+$//' -e 's/ in [0-9.]+s.*$//'
 }
 
+# result_line: reads the output of a phase on stdin and prints its detail for the summary: the text after the
+# last "RESULT: " line, or else the last non-empty line cut to 110 characters.
+result_line() {
+  local all line
+  all="$(cat)"
+  line="$(printf '%s\n' "$all" | grep '^RESULT: ' | tail -n 1 | sed 's/^RESULT: //')"
+  if [ -z "$line" ]; then
+    line="$(printf '%s\n' "$all" | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-110)"
+  fi
+  printf '%s' "$line"
+}
+
 # phase_record FILE NAME STATUS SECONDS DETAIL: appends one tab-separated line.
 phase_record() {
   printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5" >> "$1"
