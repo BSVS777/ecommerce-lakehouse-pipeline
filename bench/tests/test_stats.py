@@ -24,7 +24,7 @@ def test_percentile_rejects_empty_and_bad_q():
 
 def test_summarize_reports_every_field_in_order():
     summary = stats.summarize([4.0, 1.0, 2.0, 3.0, 10.0])
-    assert summary == {"n": 5, "min": 1.0, "median": 3.0, "p95": pytest.approx(8.2), "mean": 4.0, "max": 10.0}
+    assert summary == {"n": 5, "min": 1.0, "median": 3.0, "p95": pytest.approx(8.8), "mean": 4.0, "max": 10.0}
     assert summary["min"] <= summary["median"] <= summary["p95"] <= summary["max"]
 
 
