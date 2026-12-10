@@ -55,8 +55,8 @@ grep -q 'img/arquitectura.svg' "$SRC"
 check "architecture diagram is referenced" $?
 
 # Facts that must be in the report
-grep -q '208540405' "$SRC"; check "team: Josué id" $?
-grep -q '208690460' "$SRC"; check "team: Bernal id" $?
+grep -q 'Josué David Solís Gamboa' "$SRC"; check "team: Josué" $?
+grep -q 'Bernal Santiago Vargas Solís' "$SRC"; check "team: Bernal" $?
 grep -q 'ISW-623' "$SRC"; check "course" $?
 grep -Eq '4[.,]35' "$SRC"; check "matrix: PostgreSQL JSONB 4.35" $?
 grep -Eq '4[.,]00' "$SRC"; check "matrix: MongoDB 4.00" $?

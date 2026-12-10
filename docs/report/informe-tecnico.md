@@ -1,7 +1,7 @@
 ---
 title: "Plataforma de datos para un marketplace de comercio electrónico"
 subtitle: "Informe técnico del proyecto final de ISW-623 Bases de Datos Avanzadas, Grupo 12"
-author: "Josué David Solís Gamboa (208540405) y Bernal Santiago Vargas Solís (208690460)"
+author: "Josué David Solís Gamboa y Bernal Santiago Vargas Solís"
 date: "02/12/2026"
 lang: es
 ---
@@ -279,9 +279,9 @@ El resultado es `docs/report/informe-tecnico.pdf`. Los diagramas son archivos SV
 
 # 14. Equipo
 
-| Integrante | Cédula |
-|---|---|
-| Josué David Solís Gamboa | 208540405 |
-| Bernal Santiago Vargas Solís | 208690460 |
+| Integrante |
+|---|
+| Josué David Solís Gamboa |
+| Bernal Santiago Vargas Solís |
 
-Curso ISW-623 Bases de Datos Avanzadas, Grupo 12, caso «Marketplace de comercio electrónico». Fecha límite de entrega: 08/12/2026. La semilla del grupo es 208540405 + 208690460 = 417230865.
+Curso ISW-623 Bases de Datos Avanzadas, Grupo 12, caso «Marketplace de comercio electrónico». Fecha límite de entrega: 08/12/2026. La semilla del grupo es 417230865 (la suma de las cédulas de los dos integrantes).

@@ -83,6 +83,7 @@ bash scripts/clean_run.sh        # about 6 min; writes docs/clean-run/clean-run-
 | Symptom | Cause and fix |
 |---|---|
 | `docker compose` fails with a pipe or daemon error (`open //./pipe/dockerDesktopLinuxEngine`, `Cannot connect to the Docker daemon`) | Docker is not running. Start Docker Desktop and wait until `docker info` succeeds (D-04). |
+| `Bind for 0.0.0.0:5432 failed` (another PostgreSQL, often a container of another project) | Set `POSTGRES_PORT=5433` in `.env`. Services inside Docker keep using 5432; only the host port changes. |
 | `Bind for 0.0.0.0:3000 failed` or another port is busy | Metabase is already published on **3030** because 3000 is often taken (D-03). Change it with `METABASE_PORT` in `.env`; for the other ports see [Host port map](#host-port-map) and record the change in `docs/decisions.md`. |
 | On Windows Git Bash a command with a container path fails with `No such file or directory` (for example `pytest -c metabase/pytest.ini ...` or `python -m pytest -q /opt/airflow/dags/tests`) | Git Bash rewrites paths that start with `/`. Prefix the command with `MSYS_NO_PATHCONV=1`. |
 | `airflow dags test marketplace_pipeline 2026-11-01` fails after the first task | The date becomes the run start and the 1 h `dagrun_timeout` expires. Run `airflow dags test marketplace_pipeline` **without a date**, or trigger the DAG. |
@@ -112,7 +113,7 @@ Every published port is listed here on purpose. Ports that differ from the tool'
 
 | Host port | Container | Service | Note |
 |---|---|---|---|
-| 5432 | 5432 | PostgreSQL | default |
+| 5432 | 5432 | PostgreSQL | default (`POSTGRES_PORT`) |
 | 27017 | 27017 | MongoDB | default |
 | 9094 | 9094 | Kafka (external listener) | **non-default**: 9092 stays internal to the Docker network |
 | 9000 | 9000 | MinIO S3 API | default |
@@ -127,7 +128,7 @@ All credentials are development values defined in `env.example` (copy it to `.en
 
 ## Source data (generated, seeded)
 
-The group seed is `208540405 + 208690460 = 417230865` (`generators/config.py`; override with the `SEED` variable). The same seed always produces the same data. The reference date is fixed to 2026-11-30 and the activity window is the 90 days before it.
+The group seed is `417230865`, the sum of the two team members' student IDs (`generators/config.py`; override with the `SEED` variable). The same seed always produces the same data. The reference date is fixed to 2026-11-30 and the activity window is the 90 days before it.
 
 | Source | Content |
 |---|---|

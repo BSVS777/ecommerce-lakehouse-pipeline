@@ -44,7 +44,7 @@ FROM dw.fact_actividad_producto;
 
 **Pregunta del caso:** ¿qué productos tienen muchas visitas y pocas ventas?
 
-Productos en el cuartil superior de visitas (percentil 75 o más, unas 173 visitas en el periodo) con menos de 1 unidad vendida por 100 visitas:
+Los ocho productos con peor tasa de unidades por 100 visitas entre los del cuartil superior de visitas (percentil 75 o más, unas 173 visitas en el periodo). Es un ranking, no un umbral: en este periodo los ocho quedaron por debajo de 1 unidad por 100 visitas, y la tarjeta del dashboard muestra los 15 peores:
 
 | Producto | Categoría | Visitas | Unidades | Unidades por 100 visitas |
 |---|---|---:|---:|---:|
@@ -74,7 +74,7 @@ ORDER BY 5 ASC, v DESC LIMIT 8;
 
 **Acción recomendada:** revisar primero los tres con peor tasa (Vestido Lite Nimbus, Peluche Smart Zenit, Telefono Smart Nimbus): precio frente a la categoría, stock y disponibilidad de talla o variante, fotos y descripción. Si la revisión no explica la brecha, bajar su posición en los listados para no gastar visitas en productos que no convierten. Repetir la consulta a las dos semanas para medir el cambio.
 
-**Limitación:** la tasa depende del criterio "cuartil superior de visitas" y del periodo de 90 días; un producto nuevo o estacional puede aparecer aquí sin ser un problema. La tabla no distingue si la falta de ventas viene de precio, stock o contenido: eso requiere datos que el almacén no tiene (inventario, historial de precios).
+**Limitación:** la tasa depende del criterio "cuartil superior de visitas" y del periodo de 90 días; como es un ranking, con otro mes o filtro siempre lista productos aunque su tasa no sea baja (revisar la columna de tasa antes de actuar); un producto nuevo o estacional puede aparecer aquí sin ser un problema. La tabla no distingue si la falta de ventas viene de precio, stock o contenido: eso requiere datos que el almacén no tiene (inventario, historial de precios).
 
 ---
 

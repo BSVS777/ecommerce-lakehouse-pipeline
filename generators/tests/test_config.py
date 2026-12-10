@@ -4,7 +4,7 @@ from config import GROUP_SEED, STUDENT_IDS, Config, rng_for
 
 
 def test_group_seed_is_sum_of_student_ids():
-    assert STUDENT_IDS == (208540405, 208690460)
+    assert len(STUDENT_IDS) == 2
     assert GROUP_SEED == sum(STUDENT_IDS) == 417230865
 
 

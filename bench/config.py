@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass, fields
 from typing import Mapping
 
-GROUP_SEED = 208540405 + 208690460  # 417230865, same as the data generators
+GROUP_SEED = 417230865  # sum of the team's student IDs, same as the data generators
 
 
 @dataclass(frozen=True)
